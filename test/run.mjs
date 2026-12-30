@@ -19,7 +19,7 @@ export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../
   const ev = (t, x, y, type = 'touch') => (L[t] || []).forEach(f => f({ pointerId: 1, pointerType: type, clientX: x, clientY: y, preventDefault() {} }));
   const shot = name => { ctx.__skip = false; ctx.__noop = 1; now += 1; const f = raf; raf = null; f(now); fs.writeFileSync(name, canvas.toBuffer('image/png')); };
   const tool = i => { const b = G.ui.find(b => b.id === i); ev('pointerdown', b.x + b.w / 2, b.y + b.h / 2); ev('pointerup', b.x + b.w / 2, b.y + b.h / 2); tick(4); };
-  const api = { draw: false, makePlug: ctx.makePlug, get G() { return G; }, tick, ev, shot, tool, calls, H, W, kept, key: k => wl.keydown.forEach(f => f({ key: k })) };
+  const api = { draw: false, canvas, makePlug: ctx.makePlug, get G() { return G; }, tick, ev, shot, tool, calls, H, W, kept, key: k => wl.keydown.forEach(f => f({ key: k })) };
   if (path) G.path = path; // 確認では、全部のレベルを開けておく。GEAR=tank,swab のように書くと、強化したことにする。null なら、初めて遊ぶ人と同じ
   return api;
 }
