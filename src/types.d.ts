@@ -12,7 +12,7 @@ type Knob = [i: number, side: number, off: number, r: number]; // 何番目、�
 type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左右（-1 左、1 右）、頑固なら1
 
 interface Twin { side: number; top: number; t: number[]; teeth: number[]; skin: [i: number, strong: number][] } // かみ合った2つの片方。t: 節ごとの厚み、teeth: こぶのある節、skin: 壁とのくっつき
-interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number; foam?: number }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; gone: boolean } // 断面で動く1つ。割れると2つに分かれる
+interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; gone: boolean } // 断面で動く1つ。割れると2つに分かれる
 interface Plug {
   twins?: Twin[]; chain?: number; giant?: boolean; // chain: 糸でつながったつぶの数、giant: ゾウの耳の、特大の1つ
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
@@ -58,7 +58,7 @@ interface FilmPiece { kind: 'film'; img: HTMLCanvasElement; mm2: number; w: numb
 // ── 取れたもの ──────────────────────────────────────
 type PieceNode = WaxNode & { step: number; link: WaxLink };
 interface Piece { // 大物か、そのかけら。whole: まるごと、grade: 大きさ（0〜2）、mm: 長さ
-  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[]; cm?: number; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
+  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[]; cm?: number; worth?: number; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
 }
 type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
