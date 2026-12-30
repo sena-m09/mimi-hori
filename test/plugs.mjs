@@ -1,9 +1,9 @@
 // 種から作った大物を、断面でたくさん抜いてみる。node plugs.mjs 最初の種 個数 遊び方（careful, quick, rough, pull, wet）
 // 1つずつ、終わったか、かかった秒数、割れたか、壁へのめり込み、上からの大きさとの差を出す
-import { boot } from './run.mjs';
+import { boot } from './run.mjs'; import { OLD } from './old.mjs';
 const HANDS = { careful: { speed: 320, carry: 300, miss: 3 }, quick: { speed: 560, carry: 480, miss: 6 }, rough: { speed: 1150, carry: 500, miss: 12 }, pull: { speed: 320, carry: 300, miss: 3, rush: 1 }, wet: { speed: 320, carry: 300, miss: 3, wet: 1 } };
 export const trial = (seed, turn, hand = 'careful', want = {}, { shot = '', plug = null, max = 150 } = {}) => {
-  const o = HANDS[hand], b = boot({ dpr: shot ? 2 : 1, seed, H: 740 }), G = b.G, D = G.side, up = 58, p = plug ?? b.makePlug(seed, turn, want); if (p !== 'old') { G.PLUGS.forEach((_, i) => { G.PLUGS[i] = { ...G.PLUGS[i], ...(i === turn ? { z: G.PLUGS[i].z, a: G.PLUGS[i].a, body: undefined, knobs: undefined, mat: undefined, ...p } : {}) }; }); } b.key('r'); b.tick(2);
+  const o = HANDS[hand], b = boot({ dpr: shot ? 2 : 1, seed, H: 740 }), G = b.G, D = G.side, up = 58, p = plug === 'old' ? OLD[turn] : b.makePlug(seed, turn, want); G.reset(OLD.map((q, i) => i === turn ? { ...p, z: q.z, a: q.a } : q)); b.tick(2);
   const item = G.above.items.find(i => i.plug === turn), P = G.PLUGS[turn]; G.enter(item); b.tick(50); if (shot) b.shot(`shots/${shot}-1.png`);
   let n = 0, sd = seed * 31 + 7, dig = 0, down = false, x = 0, y = 0; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647, off = () => (R() - .5) * 2 * o.miss, at = (wx, wy) => [D.OX + wx * D.S, (wy - D.cam) * D.S + up], on = () => G.mode === 'side' && !G.turn && n < max * 60, go = (k = 1) => { for (let i = 0; i < k; i++) { b.tick(); n++; } };
   const press = (px, py) => { x = px; y = py; b.ev('pointerdown', x, y); down = true; go(); }, to = (px, py) => { x = px; y = py; b.ev('pointermove', x, y); go(); }, lift = () => { if (down) b.ev('pointerup', x, y); down = false; go(3); }, sel = t => { if (G.tool !== t) { lift(); b.tool(t); n += 4; } };

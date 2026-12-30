@@ -38,15 +38,16 @@ const { makePlug, canalOf, sizeOf } = (() => {
     こぶだらけ: r => ({ long: .94, b: [[0, .52], [.25, .6], [.7, .58], [.9, .48], [1, .32]], knob: 4 + (r() * 2 | 0), wave: [.12, .7] }),
     二股: r => { const f = .4 + r() * .14; return { long: 1.06, b: [[0, .7], [.2, .94], [f, .96], [1, .9]], fork: [f, .74 + r() * .14, r() < .5], arc: .1 }; },
     薄く巻いたもの: r => ({ long: .98, b: [[0, .72], [.1, .8], [.9, .76], [1, .68]], roll: true, wave: [.14, .5], arc: .14 }),
-    かじりあと: r => { const m = .4 + r() * .16; return { b: [[0, .74], [.18, 1], [.8, 1], [.92, .78], [1, .42]], bite: [m, .2 + r() * .05, .8 + r() * .2] }; },
+    かじりあと: r => { const m = r() < .5 ? .29 + r() * .07 : .64 + r() * .07; return { b: [[0, .74], [.18, 1], [.8, 1], [.92, .78], [1, .42]], bite: [m, .2 + r() * .05, .8 + r() * .2] }; },
     かぎ形: r => ({ long: 1.08, b: [[0, .56], [.2, .5], [.55, .48], [.76, .62], [.92, .56], [1, .34]], hook: .42, arc: .5 }),
   };
-  const NAMES = Object.keys(KINDS);
+  // 出す型。ここから外した型は出なくなる。同じ名前を2回書くと、2倍出やすくなる
+  const USE = ['ずんぐり', 'ひょうたん', 'くびれ二つ', '先だけ太い', '頭でっかち', 'くねくね', '三日月', 'やたら長い', 'こぶだらけ', '二股', '薄く巻いたもの', 'かじりあと', 'かぎ形'];
 
   const FLOOR = [[22e3, 27e3, 37e3], [31e3, 31e3, 37e3], [46e3, 46e3, 46e3]]; // [大きさ][何番目]。これより小さいものは、少し太くして作り直す。小さくてがっかりする回を作らない
   const makePlug = (seed, turn = 0, want = {}) => { for (let k = 0; ; k++) { const p = shape(seed, turn, want, k); if (k > 40 || p.area >= FLOOR[p.size][turn] * (p.len > 470 ? .84 : 1)) return p; } }; // 長いものは、少し細くてもよい
   const shape = (seed, turn, want, again) => { // want: 見本を作るときに、型と大きさを決め打ちする
-    const first = dice(seed * 3 + turn), luck = first(), kind = want.kind ?? NAMES[first() * NAMES.length | 0], r = dice(seed * 3 + turn + again * 7919 + 1), pick = a => a[r() * a.length | 0], flip = () => r() < .5 ? -1 : 1, about = v => 1 + (r() * 2 - 1) * v;
+    const first = dice(seed * 3 + turn), luck = first(), kind = want.kind ?? USE[first() * USE.length | 0], r = dice(seed * 3 + turn + again * 7919 + 1), pick = a => a[r() * a.length | 0], flip = () => r() < .5 ? -1 : 1, about = v => 1 + (r() * 2 - 1) * v;
     const size = want.size ?? (turn > 1 ? luck < .3 ? 2 : 1 : luck < [.04, .1][turn] ? 2 : luck < [.34, .5][turn] ? 1 : 0), k = KINDS[kind](r);
     const big = r(), girth = [lerp(.96, 1.04, big), lerp(1.08, 1.18, big), lerp(1.28, 1.4, big)][size], N = clamp(Math.round([lerp(12, 14, r()), lerp(15.5, 18, r()), lerp(20.5, 23, r())][size] * (k.long ?? 1)), 11, 25), top = Math.round(lerp(300, 352, r())), end = Math.max(722, top + (N - 1) * GAP + 22);
     const hole = canalOf({ girth, end }), y = i => top + i * GAP, H = Array.from({ length: N }, (_, i) => wideAt(hole, y(i)) - 1.5);
@@ -84,5 +85,5 @@ const { makePlug, canalOf, sizeOf } = (() => {
     return { seed, kind, size, area, len, mix: mixIn, tone: pick(k.arc || k.wave ? ['a', 'a', 'b', 'b', 'e'] : ['a', 'a', 'b', 'c', 'c', 'e']), top, end, girth, gate, reach, belly, w, stick, mat, r: clamp(max * 1.08, 50, 97),
       ...out, roll: !!k.roll, rough: k.roll ? .35 : lerp(.45, 1.15, r()), gloss: r() < .3 ? lerp(.5, 1, r()) : 0 };
   };
-  makePlug.kinds = NAMES; makePlug.tightest = tightest; return { makePlug, canalOf, sizeOf };
+  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, canalOf, sizeOf };
 })();
