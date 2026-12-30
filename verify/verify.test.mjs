@@ -18,8 +18,8 @@ test('液: 本物の量、ものの数、薄いものへの出入りが、調べ
   const b = boot({ blind: true, src }), G = b.G, wait = () => { for (let k = 0; k < 120 && G.turn; k++) b.tick(); }, pour = () => { const t = G.tank, x = b.W / 2, y = 300; b.draw = true; b.tick(); b.tool(0); b.ev('pointerdown', x, y); for (let k = 0; k < 60 && G.tank === t && t; k++) b.tick(); b.ev('pointerup', x, y); b.tick(3); return t - G.tank; };
   for (const [i, L] of play.LEVELS.entries()) for (const more of [1, 1.25]) {
     G.path = { done: 6, owed: 0, gear: more > 1 ? ['foam'] : [] }; G.reset(undefined, i + 1); assert.equal(G.packing, !!L.bag); G.bag = []; const M = play.model(L, { more }), items = G.above.items, sheets = items.filter(q => q.kind === 'sheet');
-    assert.equal(G.tank, M.full); assert.equal(items.filter(q => q.kind === 'big').length, L.bigs); assert.equal(sheets.length, L.sheets); assert.equal(sheets.some(q => q.cap), !!L.cap);
-    for (const q of sheets) { G.enter(q); wait(); assert.equal(G.mode, 'film'); const t = G.tank; if (M.film) assert.equal(t, M.film); let used = pour(); used += pour(); assert.ok(used >= 2); b.key('Escape'); wait(); assert.equal(G.mode, 'above'); assert.equal(G.tank, M.film ? M.full : t - used); G.enter(q); wait(); assert.equal(G.tank, t - used); b.key('Escape'); wait(); }
+    const full = M.full(L.tanks.length); assert.equal(G.tank, full); assert.equal(items.filter(q => q.kind === 'big').length, L.tanks.length); assert.equal(sheets.length, L.sheets); assert.equal(sheets.some(q => q.cap), !!L.cap);
+    for (const q of sheets) { G.enter(q); wait(); assert.equal(G.mode, 'film'); const t = G.tank; if (M.film) assert.equal(t, M.film); let used = pour(); used += pour(); assert.ok(used >= 2); b.key('Escape'); wait(); assert.equal(G.mode, 'above'); assert.equal(G.tank, M.film ? full : t - used); G.enter(q); wait(); assert.equal(G.tank, t - used); b.key('Escape'); wait(); }
     const big = items.find(q => q.kind === 'big'); G.enter(big); wait(); assert.equal(G.mode, 'side'); for (let k = 0; k < 400 && G.tank; k++) pour(); assert.equal(G.tank, 0); assert.equal(pour(), 0); assert.equal(G.tank, 0);
   }
 });
@@ -32,7 +32,7 @@ test('調べ方: わざと壊した決まりを見つける', () => {
   const look = (over, M = progress.model()) => names(explore({ ...progress.checks(M), ...over, first: true })), M = progress.model(), swap = f => ({ next: s => M.next(s).map(([d, to]) => [d, f(s, d, to)]) });
   assert.ok(look(swap((s, d, to) => d === 'lv5' && !s.to && !s.owed ? { ...to, level: 5 } : to)).includes('開いていないレベルにはいない')); // 鍵のかかったレベルへ入れる
   assert.ok(look(swap((s, d, to) => d === 'take' ? { ...to, owed: s.owed } : to)).includes('強化は、取り終えたレベルの数だけ')); // 強化を何度でももらえる
-  assert.ok(look(swap((s, d, to) => d === '取り終える' ? { ...to, done: s.done, owed: s.owed } : to)).includes('どこからでも最後まで行ける')); // 取り終えても進まない
+  assert.ok(look(swap((s, d, to) => d === '取り終える' ? { ...to, done: s.done, clear: s.clear, owed: s.owed } : to)).includes('どこからでも最後まで行ける')); // 取り終えても進まない
   const P = play.model(play.LEVELS[2]), sees = f => names(explore({ ...play.checks(P), next: s => P.next(s).map(([d, to]) => [d, f(s, d, to)]) }));
   assert.ok(sees((s, d, to) => d === '液を1滴' ? { ...to, tank: s.tank < 0 ? s.tank : s.tank - 1 } : to).includes('液は0滴より減らない')); // 0滴でも出る
   assert.ok(names(explore({ ...play.checks(P), next: s => P.next(s).filter(([d]) => s.tank || d !== '大物を取る') })).includes('どこからでも最後まで行ける')); // 液がないと大物を取れない
