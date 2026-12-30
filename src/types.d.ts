@@ -58,7 +58,7 @@ interface FilmPiece { kind: 'film'; img: HTMLCanvasElement; mm2: number; w: numb
 // ── 取れたもの ──────────────────────────────────────
 type PieceNode = WaxNode & { step: number; link: WaxLink };
 interface Piece { // 大物か、そのかけら。whole: まるごと、grade: 大きさ（0〜2）、mm: 長さ
-  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; row?: unknown[]; cm?: number; worth?: number; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
+  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; row?: unknown[]; cm?: number; worth?: number; long?: boolean; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
 }
 type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
