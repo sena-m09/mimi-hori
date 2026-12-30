@@ -2,11 +2,17 @@
 // 解き方が画面に出ないように、だめだったときも、中身ではなくコマンドだけを出す
 import { spawn } from 'node:child_process'; import { availableParallelism } from 'node:os'; import fs from 'node:fs';
 const LV = [1, 2, 3, 4, 5, 6], none = out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.全部 > 0 && !r.丸ごと && !r.終わらない; };
+const ALL = 'motor,hold,spring,foam,fork,wide'; // 強化ぜんぶ
 const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。長いものから先に流す
   ['ねばり: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 2', none], ['ねばりと曲がり角を合わせたもの: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 5 4', none], ['曲がり角: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 3 2', none],
   ...LV.map(n => [`レベル${n}: 9通りの指で、最後まで取れる`, `many.mjs 1 9 ${n}`, out => /詰まり 0\s*$/.test(out), { MAX: '900' }]),
   ['曲がり角: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 3 4', none], ['ねばり: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 2 4', none],
   ...LV.map(n => [`レベル${n}: でたらめに触っても、壊れない`, `monkey.mjs 7 150 ${n}`, out => /^ok /m.test(out)]),
+  ['ずるずる: どの道具でも、戻って開き直しても、最後まで取れる', 'chain.mjs 1 5 1', () => true], ['ゾウの耳: どの道具でも、戻って開き直しても、最後まで取れる', 'giant.mjs 5 1', () => true],
+  ...['3 3', '5 3', '2 4'].map(q => ['強化した道具の動かし方で、考えない引き方をしても、丸ごと抜けない', `gear.mjs geared ${q}`, none, { GEAR: ALL }]),
+  ['曲がり角: 強化していても、考えた引き方で抜ける', 'gear.mjs solve 3 3', out => { const r = JSON.parse(out.trim()); return r.丸ごと >= r.全部 * .8 && !r.終わらない; }, { GEAR: ALL }],
+  ['ずるずる: ぜんぶ強化していても、最後まで取れる', 'chain.mjs 1 5 1', () => true, { GEAR: ALL }], ['ゾウの耳: ぜんぶ強化していても、最後まで取れる', 'giant.mjs 5 1', () => true, { GEAR: ALL }],
+  ...LV.map(n => [`レベル${n}: ぜんぶ強化して、でたらめに触っても、壊れない`, `monkey.mjs 9 120 ${n}`, out => /^ok /m.test(out), { GEAR: ALL }]),
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];
 const cwd = new URL('.', import.meta.url), t0 = Date.now(); fs.mkdirSync(new URL('shots/', cwd), { recursive: true }); let bad = 0, n = 0;
