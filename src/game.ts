@@ -1409,8 +1409,8 @@ const drawItem = (i: Item) => { if (i.kind === 'sheet') { drawSheet(i); return; 
   for (const [k, al] of big ? [[1.1, .18], [1.2, .12]] : [[1.16, .13], [.98, .17]]) { g.beginPath(); g.arc(0, 0, q.r * k, 0, TAU); g.fillStyle = `rgba(58,28,34,${al * (1 - far * .35) * (1 - fog)})`; g.fill(); } g.restore();
   if (big) trunk(i, dark);
   g.save(); g.translate(q.x, q.y); g.rotate(rot + i.wob * .05 * (calm ? 0 : 1)); g.scale(1, flat); sprite(i, q.r, dark, big ? [1 - i.hp[0], 1 - i.hp[1]].map(f => f * .7) : null); g.restore();
-  if (fog > .05) { // 暗がりでは、ふちとつやだけが先に見える
-    const al = Math.min(1, fog * 1.4) * (1 - gone), tw = calm ? .8 : .72 + .28 * Math.sin(clock * 2.1 + i.id), rim = g.createLinearGradient(-q.r, -q.r, q.r * .7, q.r * .7); rim.addColorStop(0, `rgba(240,188,128,${al * .75})`); rim.addColorStop(1, 'rgba(240,188,128,0)'); g.save(); g.translate(q.x, q.y); g.save(); g.rotate(rot); g.scale(1, flat); poly(outline(i, q.r * 1.1)); g.restore(); g.lineCap = g.lineJoin = 'round'; stroke(Math.max(1.6, q.r * .06), rim); g.beginPath(); g.moveTo(-q.r * .56, -q.r * .2); g.quadraticCurveTo(-q.r * .46, -q.r * .5, -q.r * .12, -q.r * .58); stroke(Math.max(2.2, q.r * .11), `rgba(255,232,186,${al * .8 * tw})`); g.restore();
+  if (fog > .05) { // 暗がりでは、ふちとつやだけが先に見える。つやのまたたきは毎秒20回ずつ変える（1回の差は目に見えず、間のコマを塗らずに済む）
+    const al = Math.min(1, fog * 1.4) * (1 - gone), tw = calm ? .8 : .72 + .28 * Math.sin(Math.floor(clock * 20) / 20 * 2.1 + i.id), rim = g.createLinearGradient(-q.r, -q.r, q.r * .7, q.r * .7); rim.addColorStop(0, `rgba(240,188,128,${al * .75})`); rim.addColorStop(1, 'rgba(240,188,128,0)'); g.save(); g.translate(q.x, q.y); g.save(); g.rotate(rot); g.scale(1, flat); poly(outline(i, q.r * 1.1)); g.restore(); g.lineCap = g.lineJoin = 'round'; stroke(Math.max(1.6, q.r * .06), rim); g.beginPath(); g.moveTo(-q.r * .56, -q.r * .2); g.quadraticCurveTo(-q.r * .46, -q.r * .5, -q.r * .12, -q.r * .58); stroke(Math.max(2.2, q.r * .11), `rgba(255,232,186,${al * .8 * tw})`); g.restore();
   } fog = 0;
 };
 const drawSheet = (i: Sheet) => { // 壁に貼りついた薄いもの。点の並びを、壁の曲がりにそわせる
