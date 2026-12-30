@@ -42,7 +42,7 @@ interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; humps: 
 interface ItemBase {
   foam?: number; // 泡がついている残りの秒数
   id: number; a: number; z: number; r: number; len: number; hp: number[]; wet: number; loose: boolean; where: 'wall' | 'spoon' | 'gone'; hurt: number; wob: number; wobV: number;
-  fall: number; z0: number; lift: number; found: boolean; spin: number; lump: number[]; pop?: number; slot?: number;
+  fall: number; z0: number; lift: number; found: boolean; stuck?: boolean; heap?: number; spin: number; lump: number[]; pop?: number; slot?: number;
 }
 interface Flake extends ItemBase { kind: 'flake' }
 interface Big extends ItemBase { kind: 'big'; plug: number; sec?: Section }
@@ -71,5 +71,6 @@ type Spot = { x: number; y: number; s: number; r: number };
 interface Turn { i: Big | Sheet; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
 
 // 確認用のスクリプト（test/）が、中を見るために置く入り口
+declare var __earTrial: boolean | undefined; // 試しのページだけが立てる
 declare var __earTest: ((game: object) => void) | undefined;
 declare var webkitAudioContext: typeof AudioContext | undefined;
