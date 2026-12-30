@@ -1,0 +1,60 @@
+// game.ts と plugs.ts で使う型。どちらもページでそのまま読み込むスクリプトなので、ここの型も import なしで使える
+
+type Pt = { x: number; y: number };
+type Told = Record<string, number | undefined>; // 一度だけ出す知らせを、もう出したか（上からでは、出した時刻）
+type Stuff = 'dry' | 'goo' | ''; // 材質。乾いた所、ねばる所、どちらでもない
+type Tone = 'a' | 'b' | 'c' | 'e'; // 大物の色
+type Rand = () => number;
+
+// ── 大物の形（plugs.ts が作る） ─────────────────────────
+type Part = [part: number, off: number, wide: number]; // どの部分か（0 胴、1 と 2 二股の足）、まん中からのずれ、太さ
+type Knob = [i: number, side: number, off: number, r: number]; // 何番目、左右、ずれ、大きさ
+type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左右（-1 左、1 右）、頑固なら1
+
+interface Plug {
+  tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
+  mat?: string[]; // 左右それぞれの、上から見た材質（d 乾いた所、g ねばる所）
+  end?: number; girth?: number; gate?: number; body?: Part[][]; knobs?: Knob[]; arc?: number[]; roll?: boolean; rough?: number; gloss?: number;
+  seed?: number; kind?: string; size?: number; area?: number; len?: number; mix?: string;
+}
+type PlacedPlug = Plug & { z: number; a: number }; // 穴の中の深さと、寄っている向き
+type PlugWant = { kind?: string; size?: number; goo?: boolean }; // 見本を作るときに、決め打ちするもの
+interface SizePart { w: number; body?: Part[]; knobs?: number[][]; arc?: number; step?: number } // 大きさを測るための節
+
+// ── 断面 ─────────────────────────────────────────
+interface WaxNode {
+  sk?: Stuff[]; ws?: number[]; kind: Stuff; tone: Tone; w0: number; body?: Part[]; knobs?: number[][]; arc?: number; rim?: number[]; roll?: boolean; rough?: number; gloss?: number; // sk と ws: 左右それぞれの、材質とぬれ具合
+  x: number; y: number; y0: number; vx: number; vy: number; fx: number; fy: number; w: number; wet: number; off: number; open: number[]; gone: boolean; bump: number[];
+  mark: { u: number; v: number; r: number; a: number; k: number }[]; lay?: number; // lay: 取れて、横に寝かせてあるもの
+}
+interface WaxLink { rest: number; str: number; tired: number; cut: boolean; crack: number; z: number; pull?: number }
+interface WaxStick { i: number; side: number; strong: boolean; goo: boolean; hp: number; seed: number; load: number }
+interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; tornN: number; lit: number; told: Told } // 途中で上からに戻っても残しておく、断面の続き
+
+// ── 上から ────────────────────────────────────────
+interface ItemBase {
+  id: number; a: number; z: number; r: number; len: number; hp: number[]; wet: number; loose: boolean; where: 'wall' | 'spoon' | 'gone'; hurt: number; wob: number; wobV: number;
+  fall: number; z0: number; lift: number; found: boolean; spin: number; lump: number[]; pop?: number; slot?: number;
+}
+interface Flake extends ItemBase { kind: 'flake' }
+interface Big extends ItemBase { kind: 'big'; plug: number; sec?: Section }
+type Item = Flake | Big;
+
+// ── 取れたもの ──────────────────────────────────────
+type PieceNode = WaxNode & { step: number; link: WaxLink };
+interface Piece { // 大物か、そのかけら。whole: まるごと、grade: 大きさ（0〜2）、mm: 長さ
+  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[];
+}
+type Got = Piece | Flake;
+interface Flying { i: Got; t: number; x: number; y: number; wait: number }
+
+// ── 画面と入力 ──────────────────────────────────────
+type ButtonId = 'sound' | 'again' | 'back' | 'near' | 'far' | number; // 数は道具
+interface Button { id: ButtonId; x: number; y: number; w: number; h: number }
+interface Finger { id: number; x: number; y: number; mouse: boolean; up: number; dead?: boolean }
+type Spot = { x: number; y: number; s: number; r: number };
+interface Turn { i: Big; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
+
+// 確認用のスクリプト（test/）が、中を見るために置く入り口
+declare var __earTest: ((game: object) => void) | undefined;
+declare var webkitAudioContext: typeof AudioContext | undefined;

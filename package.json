@@ -1,0 +1,13 @@
+{
+  "name": "mimihori",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc && node build.mjs --check"
+  },
+  "devDependencies": {
+    "ts-blank-space": "^0.10.1",
+    "typescript": "~6.0"
+  }
+}
