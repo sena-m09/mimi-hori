@@ -39,7 +39,7 @@
 
 ## 確認の流し方
 
-ゲーム本体は README の「確認」にある。試しは次のとおり。
+ゲーム本体は README の「確認」にあり、`npm test` と `npm run verify` でまとめて流せる（[checks.md](checks.md)）。PR ごとに GitHub でも流れる。試しは次のとおり。
 
 ```sh
 (cd trials/peel/test && npm install --no-package-lock && node play.mjs all 1)   # 遊び方ごとの破れた回数と点（乱数の種）
