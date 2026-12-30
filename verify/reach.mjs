@@ -18,10 +18,12 @@ export function reach(level, { src = new URL('../game.js', import.meta.url), lay
       if (got.size < spots.length) bad.push({ what, z: i.z, kind: i.kind, bigs: A.bigs().length, from: spots.find(z => !got.has(z)) }); }
   };
   const set = (gone, keep) => { for (const i of all) i.where = 'gone'; bigs.forEach((i, k) => { if (k >= gone) i.where = 'wall'; }); for (const i of keep) i.where = 'wall'; if (cap && gone === 0) cap.where = 'wall'; };
+  // 本物で、いちばん奥まで進み、耳かきに乗せたものを穴のまん中の奥で落として、いちばん深く落ちる所を測る
+  const deepest = (gone, one) => { set(gone, [one]); cam.z = A.limit(); [cam.x, cam.y] = A.axis(cam.z); const far = cam.z + 400, q = A.at3(...A.axis(far), far); A.tip.sx = q.x; A.tip.sy = q.y; one.where = 'spoon'; A.swap(); if (one.where !== 'wall') throw Error('落とせなかった'); return one.z; };
   for (let gone = 0; gone <= bigs.length; gone++) {
     const from = gone ? bigs[gone - 1].z - T.stop : 0; // 大物を抜いた所か、入り口から
     if (layouts) for (let m = 0; m < 2 ** small.length; m++) { set(gone, small.filter((_, k) => m >> k & 1)); if (A.rest().length) look(SAFE, [from]); }
-    const deep = (gone < bigs.length ? bigs[gone].z : A.END) - 40, one = small.find(i => i.kind === 'flake'), z0 = one.z; for (let z = 20; z <= deep; z++) { set(gone, [one]); one.z = one.z0 = z; look(FALLEN, [0, A.limit()]); } one.z = one.z0 = z0;
+    const one = small.find(i => i.kind === 'flake'), z0 = one.z, deep = Math.floor(deepest(gone, one)); for (let z = 20; z <= deep; z++) { set(gone, [one]); one.z = one.z0 = z; look(FALLEN, [0, A.limit()]); } one.z = one.z0 = z0;
   }
   return { looked, bad };
 }
