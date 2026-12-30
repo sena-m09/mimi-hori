@@ -17,6 +17,7 @@ interface Plug {
   twins?: Twin[];
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
   hole?: number[][]; bend?: number[][]; ledge?: number[]; humps?: number[][]; // 曲がり角のある穴: 穴の太さ、まん中の線、左右の出っぱりの深さ、黒いこぶ [何番目, 左右]
+  tune?: Record<string, number>; tank?: number; // その大物だけの、断面の数字（SIDE から変えるもの）と、液の量（滴）
   mat?: string[]; // 左右それぞれの、上から見た材質（d 乾いた所、g ねばる所、p ふくらむ所）
   end?: number; girth?: number; gate?: number; body?: Part[][]; knobs?: Knob[]; arc?: number[]; roll?: boolean; rough?: number; gloss?: number;
   seed?: number; kind?: string; size?: number; area?: number; len?: number; mix?: string;
