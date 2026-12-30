@@ -8,6 +8,7 @@ const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。
   ['曲がり角: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 3 4', none], ['ねばり: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 2 4', none],
   ...LV.map(n => [`レベル${n}: でたらめに触っても、壊れない`, `monkey.mjs 7 150 ${n}`, out => /^ok /m.test(out)]),
   ['ずるずる: どの道具でも、戻って開き直しても、最後まで取れる', 'chain.mjs 1 5 1', () => true], ['ゾウの耳: どの道具でも、戻って開き直しても、最後まで取れる', 'giant.mjs 5 1', () => true],
+  ...LV.map(n => [`レベル${n}: 塗り直しを省いても、同じ絵になる`, `picture.mjs 3 900 ${n}`, out => /^ok /m.test(out)]),
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];
 const cwd = new URL('.', import.meta.url), t0 = Date.now(); fs.mkdirSync(new URL('shots/', cwd), { recursive: true }); let bad = 0, n = 0;
