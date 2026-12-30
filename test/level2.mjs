@@ -2,7 +2,7 @@
 // node level2.mjs try 何番目(0〜2) 最初の種 個数  種ごとに合否を出す（種を分けて同時に流せる。種は 3,8,12 のように並べてもよい）
 // node level2.mjs main 番号 全体数  断面だけだったころのレベル2と同じ塊を、90通りで流す（もとは22通りで丸ごと）
 // 手順: L/R その側を、ねばる所までこする  L!/R! ねばっていてもこする  l3/r3 その側へ3滴  w2 2秒待つ
-import { boot } from './run.mjs'; import { OLD } from './old.mjs';
+import { boot } from './run.mjs'; import { gearOps } from './gearops.mjs'; import { OLD } from './old.mjs';
 export const MAIN2 = { tone: 'a', top: 300, reach: 572, belly: [9], r: 70, w: [42, 41, 40, 46, 54, 61, 63, 62, 64, 65, 61, 57, 51, 45, 37, 28, 19, 11], mat: ['dddggggddddggggggg', 'dddddgggggddddgggg'], stick: [[1, -1], [4, -1], [6, -1], [8, -1], [10, -1, 1], [12, -1], [14, -1], [2, 1], [4, 1, 1], [6, 1], [8, 1], [11, 1], [15, 1]] };
 export const solve = (plug, turn, plan, max = 90) => {
   const b = boot({ dpr: 1 }), G = b.G, D = G.side; G.reset(OLD.map((q, i) => i === turn ? { ...plug, z: q.z, a: q.a } : q), 2); b.tick(2); G.enter(G.above.items.find(i => i.plug === turn)); b.tick(50);
@@ -11,7 +11,7 @@ export const solve = (plug, turn, plan, max = 90) => {
   const pinch = side => { if (!on()) return; const t0 = n; tool(3); b.ev('pointerdown', ...at(D.cx(250) + side * 62, 215)); step(4); while (on() && n - t0 < 3600) { const p = D.frontier(side); if (!p || D.node[p.i].y > D.reach() - 4) break; const q = D.node[p.i]; b.ev('pointermove', ...at(D.cx(q.y) + side * (D.half(q.y) - 4), q.y - 4)); step(1); } b.ev('pointerup', 0, 0); step(6); };
   const pour = (side, k) => { if (!on()) return; tool(0); const h = top(), t = G.tank; b.ev('pointerdown', ...at(h.x + side * 24, Math.min(222, h.y - 55))); let g = 0; while (on() && G.tank > t - k && G.tank > 0 && g++ < 600) step(1); b.ev('pointerup', 0, 0); step(30); };
   const pull = () => { if (!on()) return; tool(2); const h = top(), had = D.node.filter(q => q.gone).length; let [x, y] = at(h.x, h.y - 16); b.ev('pointerdown', x, y - 30); step(2); b.ev('pointermove', x, y); step(10); for (let i = 0, o = 0; i < 480 && on() && D.grab >= 0; i++) { y = Math.max(90, y - 260 / 60); b.ev('pointermove', x, y); step(1); if (D.outT && ++o > 40) b.ev('pointerup', x, y); } b.ev('pointerup', x, y); step(20); return D.node.filter(q => q.gone).length > had; };
-  for (const op of plan.split(' ')) { const c = op[0], k = +op.slice(1); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op[1] === '!'); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'A' || c === 'B') pinch(c === 'A' ? -1 : 1); if (c === 'w') step(k * 60); if (c === 'p') pull(); }
+  for (const op of plan.split(' ')) { const c = op[0], k = +op.slice(1); if (c === 'F' || c === 'H') gearOps({ b, G, D, on, step, at, tool })[c](); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op[1] === '!'); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'A' || c === 'B') pinch(c === 'A' ? -1 : 1); if (c === 'w') step(k * 60); if (c === 'p') pull(); }
   while (on()) if (!pull()) { rub(-1, true, 10); rub(1, true, 10); }
   const big = [...G.tray, ...G.fly.map(f => f.i)].filter(i => i.kind === 'big'); return { 終: G.mode !== 'side' || !!G.turn, 丸: big.length === 1 && big[0].whole, 秒: +(n / 60).toFixed(1), 数: big.length };
 };
@@ -20,6 +20,8 @@ const TANK = 13; export const PLANS = []; for (const [A, B] of [['L', 'R'], ['R'
 export const NAIVE = ['p', 'L! R!', 'l7 r6 w5', 'l13 w5', 'r13 w5', 'L! R! l7 r6 w5', 'l7 r6 w5 L! R!'];
 // ピンセットだけで済ませる引き方。A/B 左、右を全部つまんで外す
 export const PINCH = ['A B', 'A p B p', 'L R A B', 'L! R! A B', 'l7 r6 w5 A B'];
+// 強化した道具で、考えずに済ませる引き方
+export const GEARED = ['F p F p', 'F l7 r6 w8 p', 'l7 r6 w8 F p', 'H', 'l7 r6 w8 H', 'F l7 r6 w8 F p'];
 export const RANDOM = (seed, k) => { let s = seed * 7919 + k * 104729 + 1; const r = () => (s = s * 16807 % 2147483647) / 2147483647; r(); return Array.from({ length: 3 + r() * 6 | 0 }, () => { const o = ['L', 'R', 'L!', 'R!', 'l', 'r', 'w', 'p'][r() * 8 | 0]; return 'lrw'.includes(o) ? o + (1 + r() * 6 | 0) : o; }).join(' '); };
 if (process.argv[1]?.endsWith('level2.mjs')) { const [mode, a, s0, count] = process.argv.slice(2);
   if (mode === 'main') { let whole = 0, stuck = 0, all = 0; for (let i = +a; i < PLANS.length; i += +s0) { const r = solve(MAIN2, 2, PLANS[i]); all++; whole += r.丸; stuck += !r.終; } console.log(JSON.stringify({ 全部: all, 丸ごと: whole, 終わらない: stuck })); }

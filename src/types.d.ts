@@ -36,6 +36,7 @@ interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; humps: 
 
 // ── 上から ────────────────────────────────────────
 interface ItemBase {
+  foam?: number; // 泡がついている残りの秒数
   id: number; a: number; z: number; r: number; len: number; hp: number[]; wet: number; loose: boolean; where: 'wall' | 'spoon' | 'gone'; hurt: number; wob: number; wobV: number;
   fall: number; z0: number; lift: number; found: boolean; spin: number; lump: number[]; pop?: number; slot?: number;
 }

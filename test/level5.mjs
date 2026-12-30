@@ -4,7 +4,7 @@
 // 道具の組: 012 のように並べる（0 液、1 耳かき、2 吸引、3 ピンセット）
 // 手順: L8/R8 その側を8番目の節まで外す（ねばる所は、液があれば溶かし、なければ道具でがんばる）  l4/r4 その側へ4滴  w2 2秒待つ  p 黒いこぶを1つつまみ取る
 //   <  >  ^ 左、右、真上へ引く  * 当たっているこぶに合わせて向きを変えながら引く。どれも、引っかかったら折れる前に離す。後ろに ! を付けると離さない
-import { boot } from './run.mjs';
+import { boot } from './run.mjs'; import { gearOps } from './gearops.mjs';
 export const KITS = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
 export const solve = (plug, kit, plan, { max = 240, shots = '', rate = 1, care = .72 } = {}) => {
   const b = boot({ dpr: shots ? 2 : 1 }), G = b.G, D = G.side; G.reset([{ ...plug, z: 1150, a: -.62 }], 5); G.bag = (process.env.ITEM ?? '').split(',').filter(Boolean); b.tick(2); G.enter(G.above.items.find(i => i.kind === 'big')); b.tick(50);
@@ -20,7 +20,7 @@ export const solve = (plug, kit, plan, { max = 240, shots = '', rate = 1, care =
   const pull = (dir, brute) => { if (!on()) return; tool(puller); const h = top(), had = D.node.filter(q => q.gone).length; let [x, y] = at(h.x, h.y - 16); b.ev('pointerdown', x, y - (puller === 3 ? 0 : 30)); step(2); b.ev('pointermove', x, y); step(8); let o = 0, lean = 0, best = 0, y0 = h.y;
     for (let i = 0; i < 720 && on() && D.grab >= 0; i++) { const d = dir === '*' ? wants() : dir === '<' ? -1 : dir === '>' ? 1 : 0, q = D.node[D.grab]; lean += (d - lean) * .12; y = Math.max(90, y - 4 * rate); b.ev('pointermove', D.cx(q.y) * D.S + D.OX + lean * 62 * D.S, y); step(1); best = Math.max(best, D.tension); if (process.env.DBG && i % 12 === 0) dbg.push(D.humps.map(k => [k.i, Math.round(D.node[k.i].y - k.y), D.node[k.i].wet.toFixed(2), k.bend.toFixed(2), D.node[k.i].open.map(v => v.toFixed(1)), D.link[k.i].str.toFixed(2)].join(' ')).join(' / ') + ' t' + D.tension.toFixed(2)); if (shots && i % 24 === 0) b.shot(`shots/${shots}-${log.length}-${String(i).padStart(3, 0)}.png`); if (D.outT && ++o > 40) break; if (!brute && !D.outT && (D.caught && D.caught.bend > .4 || i > 100 && D.tension > care && Math.abs(q.vy) < 8)) break; }
     const u = D.stick.filter(s => s.hp > 0 && !D.node[s.i].gone).length; log.push((D.caught ? `${D.caught.i}:${D.caught.why}` : D.outT ? '抜' : '-') + `(${Math.round(y0 - (top()?.y ?? 0))},残${u})`); b.ev('pointerup', x, y); step(20); return !on() || D.node.filter(q => q.gone).length > had; };
-  for (const op of plan.split(' ').filter(Boolean)) { const c = op[0], k = +op.slice(1); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op.length > 1 ? k : 25); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'C' || c === 'D') wipe(c === 'C' ? -1 : 1); if (c === 'p') pluck(); if (c === 'w') step(k * 60); if ('<>^*'.includes(c)) pull(c, op[1] === '!'); }
+  for (const op of plan.split(' ').filter(Boolean)) { const c = op[0], k = +op.slice(1); if (c === 'F' || c === 'H') gearOps({ b, G, D, on, step, at, tool })[c](); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op.length > 1 ? k : 25); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'C' || c === 'D') wipe(c === 'C' ? -1 : 1); if (c === 'p') pluck(); if (c === 'w') step(k * 60); if ('<>^*'.includes(c)) pull(c, op[1] === '!'); }
   const plain = !on(); let g = 0; while (on()) if (!pull('*^<>'[g++ % 4], true) && g % 2 === 0) { rub(-1, 25, 8); rub(1, 25, 8); }
   const big = [...G.tray, ...G.fly.map(f => f.i)].filter(i => i.kind === 'big'); if (process.env.DBG) console.log(dbg.join('\n')); return { 終: G.mode !== 'side' || !!G.turn, 丸: big.length === 1 && big[0].whole, 秒: +(n / 60).toFixed(1), 数: big.length, 理由: G.broke, 液: G.tank, 引き: log.join(' '), 手順だけで: plain };
 };
@@ -32,6 +32,8 @@ const RANDOM = (seed, k) => { let s = seed * 7919 + k * 104729 + 1; const R = ()
 export const NAIVE = ['^! ^! ^!', '*! *! *!', 'l6 w3 *! *! *!', 'L R ^! L R ^!', 'L R *! L R *!', 'L R <! L R >!', 'L R l5 r5 w4 ^! L R ^!', 'l5 r5 w4 L R ^! L R ^!', 'p L R ^! L R ^!', 'L R p *! L R *! L R *!', 'L R l4 r4 w4 *! L R *! L R *!'];
 // 綿棒を使って、考えずに済ませる引き方。C/D 左、右を綿棒でなでる
 export const WIPE = ['C D *! *! *!', 'L R C D *! L R *!', 'C D L R C D *! L R *!', 'L C *! L C *!', 'R D *! R D *!', 'C D C D L R p *! *!'];
+// 強化した道具で、考えずに済ませる引き方
+export const GEARED = ['F ^! F ^!', 'F *! *!', 'F l9 r9 w8 *!', 'l9 r9 w8 F ^!', 'H', 'l9 r9 w8 H'];
 if (process.argv[1]?.endsWith('level5.mjs')) { const [mode, a, k, plan, shots] = process.argv.slice(2), { G } = boot({ dpr: 1 });
   if (mode === 'plan') console.log(JSON.stringify(solve(G.tangle(+a), [...k].map(Number), plan, { shots: shots ?? '' })));
   if (mode === 'try') for (const s of a.includes(',') ? a.split(',').filter(Boolean).map(Number) : Array.from({ length: +k }, (_, i) => +a + i)) { const p = G.tangle(s), m = mirrored(p), out = { 種: s, こぶ: p.humps.map(k => k[0] * k[1]).join(), 解: {}, 考えない: 0, でたらめ: 0, 終わらない: 0 }; let ok = true;

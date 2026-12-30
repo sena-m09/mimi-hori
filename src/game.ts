@@ -81,18 +81,17 @@ const LEVELS: { name: string; seats: { z: number; a: number }[]; tank: number; f
 let level = 1, tank = 0;
 
 // ── 道具の強化 ─────────────────────────────────────────
-// レベルを初めて取り終えるたびに、1つ選ぶ。side、above、sheet は、上の数字に掛ける倍率。tank は液の量に掛ける
+// レベルを初めて取り終えるたびに、1つ選ぶ。数字を上げるだけにせず、持つと手の動かし方が変わるものにする。効く所は has('…') で書く。数字は GEAR。side、above、sheet は、上の数字に掛ける倍率。tank は液の量に掛ける
 // 強化しなくても、どのレベルも考えれば解ける。強化しても、考えない引き方では抜けないことを test/gear.mjs で見る
 type Times<K> = Partial<Record<keyof K, number>>;
 type Gear = { id: string; tool: number; name: string; what: string; tank?: number; side?: Times<typeof SIDE>; above?: Times<typeof ABOVE>; sheet?: Times<typeof SHEET> }; // tool: どの道具の強化か（4 と 5 は、もちもの）
-const GEARS: Gear[] = [ // snapT を延ばすときは、cupSlip も同じだけ延ばす。折れる前に必ず滑ると、詰まる
-  { id: 'tank', tool: 0, name: '大きいスポイト', what: '液が4割多く入る', tank: 1.4 },
-  { id: 'melt', tool: 0, name: 'しみこむ液', what: 'ねばる所も、黒いこぶも、薄いものも早くゆるむ', side: { gooMelt: 1.3, dissolve: 1.4, dissolveStrong: 1.5, soften: .82 }, sheet: { steep: 1.4 } },
-  { id: 'soft', tool: 1, name: 'やわらかい耳かき', what: '少し速くこすっても、耳が痛がらない', side: { painFrom: 1.3, pain: .55, dig: .5, rough: 1.25 }, above: { painFrom: 1.3, pain: .55, bare: .5, rough: 1.25 } },
-  { id: 'fine', tool: 1, name: '先の細い耳かき', what: '頑固な粒が早く外れ、塊をこすっても傷みにくい', side: { scrapeStrong: 1.9, rubThin: .4, rubCrack: .4, flinchCrack: .5 } },
-  { id: 'grip', tool: 2, name: 'すべりにくい吸盤', what: '長く引いても、頭から外れにくい', side: { cupSlip: 2.5, cupCapWet: 1.2 } },
-  { id: 'cushion', tool: 2, name: 'やさしい吸盤', what: '折れそうになってから、折れるまでが長い', side: { snapT: 1.5, cupSlip: 1.5, linkB: 1.06, linkBWet: 1.15 } },
-  { id: 'flat', tool: 3, name: '先の平たいピンセット', what: '薄いものが破れにくく、断面でも早く外せる', side: { pinch: 1.5, pinchGoo: 1.5, pluck: .6, tongs: 1.12 }, sheet: { limit: 1.15, stretch: 1.4, rock: 1.3 } },
+const GEARS: Gear[] = [
+  { id: 'motor', tool: 1, name: '電動の耳かき', what: '当てているだけで、こすれる。動かさなくてよい' },
+  { id: 'hold', tool: 2, name: 'はりつく吸盤', what: '指を離しても、引いたまま残る。ほかの道具を使える' },
+  { id: 'spring', tool: 3, name: 'ばねのピンセット', what: 'つまんで引いたまま指を止めると、ひとりでにゆすってほぐす' },
+  { id: 'foam', tool: 0, name: '泡の液', what: '落ちた所で泡になり、待つほど広がる。量も少し多い', tank: 1.25 },
+  { id: 'fork', tool: 1, name: '二股の耳かき', what: '断面で塊のまん中に当てると、両側を同時にこする' },
+  { id: 'wide', tool: 2, name: '口の広い吸引', what: '上からの小さいものを、まわりごとまとめて吸う' },
 ];
 // もちもの。液、耳かき、吸引、ピンセットの4つは、どのレベルでも必ず使える。それ以外を、レベルを始める前に選ぶ。いくつ持てるかは LEVELS の bag
 const ITEMS: Gear[] = [
@@ -100,8 +99,9 @@ const ITEMS: Gear[] = [
   { id: 'light', tool: 5, name: '耳のライト', what: 'くっつき、割れやすい所、通れるこぶが透けて見える', above: { light: 1.4 } },
 ];
 let bag: string[] = [], packing = false; // bag: 選んだもちもの、packing: 選んでいるところ
-const OFFERS = [['tank', 'soft', 'grip'], ['flat', 'fine', 'cushion']]; // 何回目に、どれを出すか。そのあとは、選ばなかったものが全部出る
+const OFFERS = [['motor', 'hold', 'spring'], ['foam', 'fork', 'wide']]; // 何回目に、どれを出すか。そのあとは、選ばなかったものが全部出る
 const SWAB = { draw: 1.1, give: .6, load: .35, full: .7, calm: .45, near: 46, film: 30, soak: 1.8, spread: 36 }; // 綿棒: 1秒に吸うぬれ具合と、ぬらすぬれ具合、1滴でぬらせる量、ぬらせる上限、赤みが引く早さ、ふれる広さ。壁の正面では、なでる半径、しみる速さ、1滴でぬらせる量
+const GEAR = { motor: 210, held: .62, fork: .6, forkUp: 60, forkDown: 90, bubble: 2.6, bubbleMax: 7, froth: .2, first: .65, frothFilm: .3, frothGrow: 9, rest: 70, twitch: .34, jolt: .08, wide: 92 }; // 強化の効き方。電動: 指を止めていても出る速さ。はりつく吸盤: 手を離したときに残る力（滑る力に対する割合）。二股: 片側ずつの効きと、届く上下。泡: 1滴でもつ秒数、重ねたときの上限、1秒にしみる量、落ちた瞬間にしみる割合、薄いものにしみる量と広がる速さ。ばね: 止まっているとみなす速さ、ゆれる間隔、断面で1回にゆるむ量。広い吸引: 届く広さ
 const has = (id: string) => path.gear.includes(id), mine = () => GEARS.filter(q => has(q.id)), carry = (id: string) => !packing && !!LEVELS[level - 1].bag && bag.includes(id); // carry: いま、もちものとして持っているか
 const times = <K extends object>(base: K, key: 'side' | 'above' | 'sheet'): K => { const o = { ...base } as Record<string, number | number[]>; for (const q of [...mine(), ...ITEMS.filter(q => carry(q.id))]) for (const [k, v] of Object.entries(q[key] ?? {}) as [string, number][]) { const w = o[k]; o[k] = Array.isArray(w) ? w.map(n => n * v) : w * v; } return o as K; };
 const PLAIN = { above: { ...ABOVE }, sheet: { ...SHEET } }, equip = () => { Object.assign(ABOVE, times(PLAIN.above, 'above')); Object.assign(SHEET, times(PLAIN.sheet, 'sheet')); }; // 断面の数字は、大物を開くときに掛ける
@@ -236,6 +236,9 @@ type Spark = { x: number; y: number; vx: number; vy: number; t: number; d: numbe
 let node: WaxNode[] = [], link: WaxLink[] = [], stick: WaxStick[] = [], bits: Crumb[] = [], drops: Drop[] = [], sparks: Spark[] = [], rings: { x: number; y: number; t: number; d: number; r: number }[] = [], goo: { x0: number; y0: number; t: number }[] = [], reds: { y: number; side: number; a: number }[] = [], told: Told = {};
 let grab = -1, slipT = 0, tension = 0, cam = 0, shake = 0, lit = 340, outT = 0, popped = false, cork = 0, tornN = 0, flip = 1, glow = 0, touched = false, phase: 'play' | 'end' = 'play';
 let soaked = 0; // 綿棒が吸った液
+let peg: Pt | null = null, froth: { i: number; side: number; t: number; d: number }[] = [], both = false; // peg: 手を離しても吸盤が引いている先、froth: 泡、both: 二股で両側をこすっているか
+let sway = 0, jolt = 0; // ばねのピンセット: 次にゆれるまで、ゆれている度合い
+let off = { x: 0, y: 0 }; // はりついた吸盤を持ち直したときの、指とのずれ
 let tongs = false; // ピンセットで頭をつまんでいるか
 let puffV = 0, camOut: number | null = null, pops = 0, pain = 0, clenchT = 9, fv = 0, eff = 0, rubT = 0, tip: { x: number; y: number; tx: number; ty: number; on: boolean; dt?: number } = { x: 195, y: 190, tx: 195, ty: 190, on: false }, rod: { y: number; side: number; tr: number; ly: number; over?: boolean; near?: boolean } = { y: 200, side: -1, tr: 0, ly: 190 }, onDone = () => {};
 const make = (p: Plug, id: number): Section => { // はじめて開いたときに、節とつなぎとくっつきを作る
@@ -250,7 +253,7 @@ const make = (p: Plug, id: number): Section => { // はじめて開いたとき�
   return { node, link, stick, humps: (p.humps ?? []).map(([i, side]) => ({ i, side, y: p.ledge![side < 0 ? 0 : 1], bend: 0, done: false, why: '' as Why })), tornN: 0, lit: p.top + 40, told: {} };
 };
 const open = (i: Big, done: () => void) => { // 途中で上からに戻ったものは、戻ったときのまま開く
-  T = times({ ...SIDE, ...rule().tune }, 'side'); soaked = 0; P = PLUGS[i.plug]; HW = canalOf(P); END = HW.at(-1)![0]; fit(); deep = i.plug > 0; last = i.plug === PLUGS.length - 1; N = P.w.length; BELLY = P.belly[0]; REACH = P.reach; mat = !!P.mat; bent = !!P.bend; lean = 0; caught = null; onDone = done; i.sec ??= make(P, i.plug); ({ node, link, stick, humps, tornN, lit, told } = i.sec);
+  T = times({ ...SIDE, ...rule().tune }, 'side'); soaked = 0; P = PLUGS[i.plug]; HW = canalOf(P); END = HW.at(-1)![0]; fit(); deep = i.plug > 0; last = i.plug === PLUGS.length - 1; N = P.w.length; BELLY = P.belly[0]; REACH = P.reach; mat = !!P.mat; bent = !!P.bend; lean = 0; caught = null; peg = null; froth = []; both = false; onDone = done; i.sec ??= make(P, i.plug); ({ node, link, stick, humps, tornN, lit, told } = i.sec);
   bits = []; drops = []; sparks = []; rings = []; goo = []; reds = []; grab = -1; tension = slipT = shake = outT = cork = glow = puff = puffV = pain = sore = clench = fv = eff = rubT = 0; clenchT = 9; camOut = null; popped = false; phase = 'play';
   const h = headOf(); cam = h < 0 ? 0 : Math.min(0, node[h].y - 180); tip = { x: 195, y: 190, tx: 195, ty: 190, on: false }; rod = { y: 200, side: -1, tr: 0, ly: 190 };
 };
@@ -303,8 +306,9 @@ const pieceOf = (i: number) => { let a = i; while (a > 0 && !link[a - 1].cut) a-
 const loaded = (k: Hump) => { const [a, z] = pieceOf(k.i); return !node[k.i].gone && k.i > a && k.i < z; }; // 端にあるこぶは、塊ごと向きを変えて抜けられる
 const roomFor = (k: Hump) => node[k.i].open[k.side < 0 ? 1 : 0], squash = (k: Hump, to: number) => (1 - T.ease * smooth(.35, .75, -to * k.side) * roomFor(k)) * (1 - T.ease * smooth(...T.soften as [number, number], node[k.i].wet)); // こぶが当たったときに曲げられる量。to: 引く向き
 const brace = (k: Hump, l: WaxLink) => lerp(T.hold, T.thin, node[k.i].open[0] * node[k.i].open[1]) * lerp(.55, 1, clamp(l.str / T.flat, 0, 1)); // それに耐えられる量
+const tug = (): Pt => ({ x: tip.tx + off.x, y: tip.ty + off.y }); // 指が引いている先
 const corner = (dt: number) => {
-  const want = grab >= 0 ? clamp((tip.tx - cx(node[grab].y)) / T.lean, -1, 1) : 0; lean += (want - lean) * Math.min(1, dt * 12); caught = null;
+  const want = grab >= 0 ? clamp(((peg ?? tug()).x - cx(node[grab].y)) / T.lean, -1, 1) : 0; lean += (want - lean) * Math.min(1, dt * 12); caught = null;
   for (const k of humps) {
     const n = node[k.i], d = n.y - k.y, at = k.i < Math.min(15, N - 3) ? k.i : k.i - 1, l = link[at]; if (k.done) continue;
     if (d < -14) { k.done = true; l.bend = 0; if (grab >= 0 && loaded(k)) { snd.over(); spark(n.x + k.side * n.w, n.y, 6, 120, '#ffe9a8'); buzz(14); } continue; }
@@ -326,12 +330,12 @@ const step = (dt: number) => {
   let F: { fx: number; fy: number } | null = null;
   tension = 0;
   if (grab >= 0) {
-    const n = node[grab]; let fx = T.cupK * (tip.tx - n.x) - 1.7 * n.vx, fy = T.cupK * (tip.ty - n.y) - 1.7 * n.vy, m = Math.hypot(fx, fy), cap = lerp(T.cupCap, T.cupCapWet, n.wet) * (tongs ? T.tongs : 1);
-    if (m > cap) { fx *= cap / m; fy *= cap / m; }
+    const n = node[grab], to = peg ?? tug(); let fx = T.cupK * (to.x - n.x) - 1.7 * n.vx, fy = T.cupK * (to.y - n.y) - 1.7 * n.vy, m = Math.hypot(fx, fy), cap = lerp(T.cupCap, T.cupCapWet, n.wet) * (tongs ? T.tongs : 1), most = peg ? cap * GEAR.held : cap;
+    if (m > most) { fx *= most / m; fy *= most / m; m = Math.min(m, peg ? most : m); }
     F = { fx, fy }; tension = clamp(-fy / cap, 0, 1);
     const speed = Math.abs(n.vy);
     slipT = m >= cap && speed < 30 && !tongs ? slipT + dt : Math.max(0, slipT - dt * 2);
-    if (slipT > T.cupSlip) { grab = -1; slipT = 0; tip.on = false; F = null; snd.slip(); if (!bent && tank <= 0 && !told.far && [-1, 1].some(d => { const f = frontier(d); return f && node[f.i].y > reach(); })) { told.far = 1; say('滑った。奥のくっつきを、耳かきでこすってみる', 3.4); } else if (stick.some(s => s.goo && s.hp > 0 && s.i >= headOf())) thirsty('滑った。ねばる所を、液で溶かす'); else say('滑った。くっつきを減らしてから引く', 3); }
+    if (slipT > T.cupSlip) { grab = -1; off = { x: 0, y: 0 }; slipT = 0; tip.on = false; F = null; snd.slip(); if (!bent && tank <= 0 && !told.far && [-1, 1].some(d => { const f = frontier(d); return f && node[f.i].y > reach(); })) { told.far = 1; say('滑った。奥のくっつきを、耳かきでこすってみる', 3.4); } else if (stick.some(s => s.goo && s.hp > 0 && s.i >= headOf())) thirsty('滑った。ねばる所を、液で溶かす'); else say('滑った。くっつきを減らしてから引く', 3); }
   }
   for (const n of node) { n.fx = 0; n.fy = 0; n.stop = false; } if (bent) corner(dt);
   if (F) { node[grab].fx += F.fx; node[grab].fy += F.fy; }
@@ -397,6 +401,18 @@ const swab = (dt: number) => { // 綿棒: 乾いた所のぬれを吸い、ね�
   if (soaked > 0) for (const { n } of thirst) { const v = Math.min(soaked, dt * SWAB.give / thirst.length); add(n, v); soaked -= v; did += v; }
   if (did > dt * .02 && Math.random() < dt * 9) { snd.fizz(); spark(tip.x, rod.y, 2, 34, '#a9ecff'); }
 };
+const split = (dt: number) => { // 二股の耳かき: 塊をまたいで、両側のくっつきを同時にこする。片側だけ残したいときは、いつもどおり壁ぎわへ寄せる
+  both = true; touched = true; eff = smooth(...T.gentle as [number, number], fv) * lerp(1, T.roughEff, smooth(...T.rough as [number, number], fv)) * (1 - sore * .3); let hit = false;
+  for (const d of [-1, 1]) { const s = frontier(d); if (!s) continue; const n = node[s.i], sw = W2(n, d), y = n.y - rod.y; if (y < -GEAR.forkUp || y > GEAR.forkDown || n.y > reach()) continue; hit = true;
+    const tacky = s.goo ? 1 - smooth(.15, .5, sw) : 0; s.hp -= dt * eff * GEAR.fork * (s.strong ? T.scrapeStrong : T.scrape) * (1 + sw * 1.4) * lerp(1, tornN ? T.gooTorn : T.gooRub, tacky);
+    if (rod.tr > 17) { const x = cx(n.y) + d * (half(n.y) - 5); if (tacky >= .5) { if (Math.random() < .5) goo.push({ x0: x, y0: n.y, t: 0 }); snd.necha(); } else { spark(x, n.y - 6, 2, 95, '#ffe9a8'); crumb(x, n.y - 6, 1, 50, n.wet); } }
+    if (s.hp <= 0) { s.dug = true; freeStick(s, false); } }
+  if (rod.tr > 17) { rod.tr = 0; if (hit) snd.kari(.85); } return hit ? .35 : 0;
+};
+const bubble = (dt: number) => { // 泡の液: 落ちた所にとどまり、上下へ広がりながら、しみ続ける。乾いた所はよける
+  for (const f of froth) { f.t += dt; const r = 1 + Math.min(2, Math.floor(f.t)), k = f.side < 0 ? 0 : 1; for (let o = -r; o <= r; o++) { const n = node[f.i + o]; if (!n || n.gone) continue; const v = dt * T.drop * GEAR.froth * (Math.abs(o) === r ? .5 : 1); if (!n.sk) n.wet += v; else if (n.sk[k] === 'goo') n.ws![k] += v; } if (Math.random() < dt * 9) snd.fizz(); }
+  froth = froth.filter(f => f.t < f.d && !node[f.i].gone);
+};
 const slowStep = (dt: number) => { // 60Hz で足りるもの
   const head = headOf();
   for (const side of [-1, 1]) { const f = frontier(side), k = side < 0 ? 0 : 1; for (let i = 0; i < N; i++) { const n = node[i]; n.open[k] += (((bent ? dugAt(i, side) : !f || i < f.i) ? 1 : 0) - n.open[k]) * Math.min(1, dt * 9); } }
@@ -413,6 +429,9 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
     if (n.sk![0] === 'goo' && n.sk![1] === 'goo') { const f = (n.ws![0] - n.ws![1]) * T.cross * dt; n.ws![0] -= f; n.ws![1] += f; }
     n.ws = n.ws!.map(v => clamp(v, 0, 1)); n.wet = (n.ws![0] + n.ws![1]) / 2;
   } else if (!bent) for (let i = N - 2; i >= 0; i--) if (!link[i].cut) { const f = (node[i].wet - node[i + 1].wet) * T.seep * dt; if (f > 0) { node[i].wet -= f * .35; node[i + 1].wet += f; } }
+  if (peg && caught) { letGo(); say('こぶに当たって、吸盤が外れた', 3); } // 折れる前に、自分で外れる
+  bubble(dt); jolt *= Math.exp(-dt * 9);
+  if (tongs && grab >= 0 && !outT && tension > .15 && fv < GEAR.rest && has('spring')) { sway += dt; if (sway > GEAR.twitch) { sway = 0; jolt = 1; snd.kari(.7); buzz(6); node[grab].vx += (flip = -flip) * 60; for (const d of [-1, 1]) { const f = frontier(d); if (!f || f.i > tailOf(grab)) continue; f.hp -= GEAR.jolt * (f.strong || f.goo ? .4 : 1); const e = edge(f.i, d); crumb(e.x, e.y, 1, 45); if (f.hp <= 0) { f.dug = true; freeStick(f, false); } } } } else sway = 0; // ばねのピンセット: 頭をつまんで止めると、塊がゆれて、手前のくっつきから少しずつゆるむ
   for (const n of node) { n.wet = clamp(n.wet, 0, 1); if (!n.gone && n.wet > .15 && n.y > 240 && Math.random() < dt * n.wet * 1.6) { sparks.push({ x: n.x + (Math.random() * 2 - 1) * n.w * .9, y: n.y, vx: 0, vy: -26, t: 0, d: .6, r: 1.5 + Math.random() * 2.5, bub: 1 }); if (Math.random() < .5) snd.fizz(); } }
   // 道具
   const want = { x: tip.tx, y: tip.ty }, hy = head < 0 ? END - 14 : node[head].y - 16, inX = Math.abs(want.x - cx(MOUTH)) < 110;
@@ -424,8 +443,8 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
   for (const k of goo) k.t += dt; goo = goo.filter(k => k.t < .3);
   // 指の速さを「力」の代わりに使う
   clenchT += dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.a -= dt * .16) > 0);
-  const raw = tip.on ? Math.abs(tip.ty - rod.ly) / dt * S / near() : 0; rod.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); let hurting = false; eff = 0;
-  if (tool === 1 || tool === 4 || tool === 3 && grab < 0 && !tongs) {
+  const raw = tip.on ? Math.abs(tip.ty - rod.ly) / dt * S / near() : 0; rod.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor); let hurting = false; eff = 0; both = false;
+  if (tool === 1 || tool === 4 || tool === 3 && (grab < 0 || peg) && !tongs) {
     const far = reach();
     const f0 = frontier(rod.side), gate = Math.max(bent ? MOUTH - 14 : -1e9, f0 ? Math.min(hy, node[f0.i].y - 54) : hy); // ここより下は、壁と塊の隙間
     const deep = want.y > gate && head >= 0 && (bent || node[head].y > MOUTH - 10); let ty = Math.min(want.y, END - 14);
@@ -436,11 +455,12 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
     if (deep || rod.y > gate) { lim = Math.min(far, f ? node[f.i].y - 9 : far); if (f && head > f.i) lim = END; }
     if (clenchT < T.shut) lim = Math.min(lim, gate - 14); // 縮んでいるあいだは入れない
     const over = ty - lim; ty = Math.min(ty, lim); rod.y += clamp(ty - rod.y, -6000 * dt, 6000 * dt);
-    const inn = tip.on && deep && rod.y > gate + 6 && clenchT >= T.shut, hw = half(rod.y), dist = (want.x - cx(rod.y)) * rod.side, onWax = inn && dist < hw * (bent ? .15 : .42), intoWall = inn ? clamp((dist - hw - T.digFrom - (bent ? 18 : 0)) / 24, 0, 1) : 0; // 曲がった穴では、指のずれを大目に見る
+    const inn = tip.on && deep && rod.y > gate + 6 && clenchT >= T.shut, hw = half(rod.y), dist = (want.x - cx(rod.y)) * rod.side, fork = inn && tool === 1 && dist < hw * .45 && has('fork'), onWax = inn && !fork && dist < hw * (bent ? .15 : .42), intoWall = inn ? clamp((dist - hw - T.digFrom - (bent ? 18 : 0)) / 24, 0, 1) : 0; // 曲がった穴では、指のずれを大目に見る
     const quick = clamp((fv - T.painFrom) / 400, 0, 1.6);
     if (inn && !onWax && tool !== 4 && (quick > 0 || intoWall > 0)) { hurting = true; pain += dt * (quick * T.pain + intoWall * T.dig * smooth(10, 60, fv)); }
     if (inn) rod.tr += fv * dt;
-    if (tool === 4) { if (inn) swab(dt); } else if (tool === 3) { if (inn) { fv = 0; pinch(dt, f, lim); } } else if (onWax && fv > 40) { // 塊そのものをこすると、削れて崩れやすくなる
+    if (fork) { scr = split(dt); }
+    else if (tool === 4) { if (inn) swab(dt); } else if (tool === 3) { if (inn) { fv = 0; pinch(dt, f, lim); } } else if (onWax && fv > 40) { // 塊そのものをこすると、削れて崩れやすくなる
       let j = head; for (let i = head; i <= tailOf(head); i++) if (Math.abs(node[i].y - rod.y) < Math.abs(node[j].y - rod.y)) j = i;
       const k = clamp(fv / 260, .3, 1.6), n = node[j]; n.w = Math.max(n.w0 * .66, n.w - dt * T.rubThin * k); if (j < N - 1 && !link[j].cut) hurt(j, dt * T.rubCrack * k); rubT += dt * k; for (const e of [frontier(-1), frontier(1)]) if (e && node[e.i].y < far && Math.abs(node[e.i].y - rod.y) < 60) { e.hp -= dt * k * (e.goo && !tornN ? .03 : e.strong ? .12 : .3); if (e.hp <= 0) { e.dug = true; freeStick(e, false); } } // 削れながら、少しずつは緩む
       if (rod.tr > 13) { rod.tr = 0; crumb(tip.x, tip.y, 3, 70, n.wet); snd.poro(); } if (rubT > .5 && hintT <= 0) { rubT = -2; say('塊が崩れていく。壁との境目をこする', 2.4); }
@@ -457,16 +477,16 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
     if (!f || lim - rod.y >= 44 || !inn) rod.near = false;
     if (tip.on && deep && clenchT >= T.shut && over > 40 && hintT <= 0 && (!f || node[f.i].y > far)) say('ここから奥は届かない。吸引で引いてみる', 3);
     if (pain >= 1) flinch(rod.y, rod.side);
-    const inC = smooth(236, 262, rod.y), lane = onWax ? Math.max(dist, hw * .1) : hw - 6 + intoWall * 15, gx = rod.y > gate + 4 && head >= 0 ? cx(rod.y) + rod.side * lane : cx(rod.y) + clamp(want.x - cx(rod.y), -hw + 9, hw - 9);
+    const inC = smooth(236, 262, rod.y), lane = fork ? 0 : onWax ? Math.max(dist, hw * .1) : hw - 6 + intoWall * 15, gx = rod.y > gate + 4 && head >= 0 ? cx(rod.y) + rod.side * lane : cx(rod.y) + clamp(want.x - cx(rod.y), -hw + 9, hw - 9);
     tip.x += (lerp(want.x, gx, inC) - tip.x) * Math.min(1, dt * 30); tip.y = rod.y;
-  } else if (grab < 0) {
+  } else if (grab < 0 || peg && tool !== 2) {
     const ty = inX && head >= 0 && node[head].y > 200 ? Math.min(want.y, hy) : Math.min(want.y, END - 14), inC = smooth(236, 262, ty), hw = half(ty) - 14;
     tip.x += (lerp(want.x, cx(ty) + clamp(want.x - cx(ty), -hw, hw), inC) - tip.x) * Math.min(1, dt * 34); tip.y += (ty - tip.y) * Math.min(1, dt * 34);
   } else { tip.x = node[grab].x; tip.y = node[grab].y - 16; }
   if (!hurting) pain = Math.max(0, pain - dt * T.calmDown);
   snd.loop('scrape', tool === 1 ? scr * .3 : 0, eff > .6 ? 2700 : 800);
   if (tool === 0 && tip.on && phase === 'play' && tank <= 0) dry(); else if (tool === 0 && tip.on && phase === 'play') { tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; drops.push({ x: tip.x, y: tip.y + 8, vy: 40, run: 0 }); tank--; } }
-  if ((tool === 2 || tongs) && tip.on && grab < 0 && head >= 0 && phase === 'play' && Math.hypot(tip.x - node[head].x, tip.y - node[head].y + 16) < 34) { grab = head; slipT = 0; cork = 0; { const b = P.belly.find(b => b >= head && b <= tailOf(head) && node[b].y >= NECK); popped = !bent && b === undefined; if (b !== undefined) BELLY = b; } if (bent && !told.lean) { told.lean = 1; say('左右にずらすと、引く向きが変わる', 3.4); } snd.grip(); spark(node[head].x, node[head].y - 10, 5, 60); buzz(8); }
+  if ((tool === 2 || tongs) && tip.on && grab < 0 && head >= 0 && phase === 'play' && Math.hypot(tip.x - node[head].x, tip.y - node[head].y + 16) < 34) { grab = head; off = { x: 0, y: 0 }; slipT = 0; cork = 0; { const b = P.belly.find(b => b >= head && b <= tailOf(head) && node[b].y >= NECK); popped = !bent && b === undefined; if (b !== undefined) BELLY = b; } if (bent && !told.lean) { told.lean = 1; say('左右にずらすと、引く向きが変わる', 3.4); } snd.grip(); spark(node[head].x, node[head].y - 10, 5, 60); buzz(8); }
   snd.loop('suck', tool === 2 && tip.on && phase === 'play' ? .16 + tension * .12 : 0, 380 + tension * 620);
   const sp = grab >= 0 ? Math.abs(node[grab].vy) : 0; snd.loop('slide', clamp(sp / 500, 0, 1) * .75, 420 + sp * 1.3);
   if (tension > .3 && sp < 140 && Math.random() < dt * 34 * tension) { snd.tick(.25 + tension * .5); }
@@ -479,7 +499,7 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
       if (head >= 0 && inn && (bent ? d.y > Math.max(node[head].y - 14, MOUTH - 4) : d.y > node[head].y - 14 && node[head].y > 236)) { const l = frontier(-1), r = frontier(1); d.run = l && (!r || l.i < r.i - 1) ? 1 : r && (!l || r.i < l.i - 1) ? -1 : Math.random() < .5 ? -1 : 1; if (d.run > 0 && !r && l) d.run = -1; if (mat || bent) { const o = d.x - (bent ? cx(d.y) : node[head].x); d.run = Math.abs(o) < 4 ? (flip = -flip) : Math.sign(o); d.at = head; } snd.drop(); if (!mat && !bent) node[head].wet += T.drop * .35; }
     } else {
       const f = frontier(d.run), goal = f && !node[f.i].gone ? node[f.i].y - 6 : node[tailOf(head < 0 ? 0 : head)].y; d.y += 330 * dt; if (mat) while (d.at! < N && node[d.at!].y < Math.min(d.y, goal)) { const n = node[d.at!++], k = d.run < 0 ? 0 : 1; if (!n.gone && n.sk?.[k] === 'dry') n.ws![k] += T.drop * T.pass; } d.x = cx(d.y) + d.run * (half(d.y) - 4);
-      if (d.y >= goal || head < 0) { d.dead = 1; if (head >= 0) { const at = f ? f.i : tailOf(head); for (const [o, a] of [[-2, .25], [-1, .55], [0, 1], [1, .7], [2, .4], [3, .2]]) { const n = node[at + o]; if (!n || n.gone) continue; if (!n.sk) n.wet += T.drop * a; else { const k = d.run < 0 ? 0 : 1; if (n.sk![k] === 'goo') n.ws![k] += T.drop * a; else if (o >= 0) n.ws![k] += T.drop * a * (o ? T.splash * (node[at].sk?.[k] === 'goo' ? .5 : 1) : T.soak); } } } }
+      if (d.y >= goal || head < 0) { d.dead = 1; if (head >= 0) { const at = f ? f.i : tailOf(head), foam = has('foam'), D = T.drop * (foam ? GEAR.first : 1); if (foam) { const q = froth.find(q => q.side === d.run && Math.abs(q.i - at) < 2); if (q) q.d = Math.min(GEAR.bubbleMax + q.t, q.d + GEAR.bubble); else froth.push({ i: at, side: d.run, t: 0, d: GEAR.bubble }); } for (const [o, a] of [[-2, .25], [-1, .55], [0, 1], [1, .7], [2, .4], [3, .2]]) { const n = node[at + o]; if (!n || n.gone) continue; if (!n.sk) n.wet += D * a; else { const k = d.run < 0 ? 0 : 1; if (n.sk![k] === 'goo') n.ws![k] += D * a; else if (o >= 0) n.ws![k] += D * a * (o ? T.splash * (node[at].sk?.[k] === 'goo' ? .5 : 1) : T.soak); } } } }
     }
   }
   drops = drops.filter(d => !d.dead);
@@ -506,7 +526,7 @@ const slowStep = (dt: number) => { // 60Hz で足りるもの
 };
 const headOfRest = (z: number) => { for (let i = z + 1; i < N; i++) if (!node[i].gone) return i; return -1; };
 const letGo = () => {
-  if (grab < 0) return; const a = grab, z = tailOf(a); grab = -1; tip.on = false;
+  if (grab < 0) return; const a = grab, z = tailOf(a); if (!peg || tool === 2) tip.on = false; grab = -1; peg = null; off = { x: 0, y: 0 };
   camOut = null; if (!outT) return; outT = 0;
   let len = 0; for (let i = a; i < z; i++) len += link[i].rest; const ns: PieceNode[] = [];
   for (let i = a; i <= z; i++) { ns.push({ ...node[i], step: i < z ? link[i].rest : 0, link: link[i] }); node[i].gone = true; }
@@ -625,7 +645,15 @@ const stem = (x: number, y: number) => { // 道具の柄。穴の口を通って
   if (bent && y > MOUTH + 40) { const o = x - cx(y), P = [{ x, y }]; for (let q = y - 36; q > MOUTH + 14; q -= 36) P.push({ x: cx(q) + o * lerp(.95, .75, clamp((y - q) / 200, 0, 1)), y: q }); const m = cx(MOUTH) + o * .5; return [...P, { x: m, y: MOUTH }, { x: m + 26, y: MOUTH - 260 }, { x: m + 70, y: MOUTH - 900 }]; } // 曲がった穴にそって曲がる
   const mx = clamp(lerp(x, 195, .35), cx(MOUTH) - 46, cx(MOUTH) + 46); return y > MOUTH ? [{ x, y }, { x: lerp(x, cx(y - 50), .75), y: Math.max(y - 60, MOUTH + 6) }, { x: mx, y: MOUTH }, { x: mx + 26, y: MOUTH - 260 }, { x: mx + 70, y: MOUTH - 900 }] : [{ x, y }, { x: x + 10, y: y - 100 }, { x: x + 34, y: y - 300 }, { x: x + 90, y: y - 900 }];
 };
+const drawHeld = () => { // 手を離しても引いている吸盤
+  const q = { ...tip }, t = tool; tip.x = node[grab].x; tip.y = node[grab].y - 16; tool = 2; drawTool(); tip.x = q.x; tip.y = q.y; tool = t;
+};
+const drawFroth = () => { for (const f of froth) { const n = node[f.i], k = Math.min(1, f.t * 3) * clamp((f.d - f.t) * 2, 0, 1), r = 1 + Math.min(2, f.t); for (let j = 0; j < 14; j++) { const y = n.y + (j / 13 - .5) * GAP * 2 * r, a = half(y), w = 4 + (j * 7 % 5) + (calm ? 0 : Math.sin(clock * 5 + j * 2.1)), x = cx(y) + f.side * (a - 4 - j * 5 % 9); g.beginPath(); g.arc(x, y, Math.max(.5, w * k), 0, TAU); g.fillStyle = 'rgba(236,251,255,.82)'; g.fill(); stroke(1.2, 'rgba(120,190,212,.7)'); } } };
 const drawTool = () => {
+  if (tool === 1 && has('motor') && tip.on && !calm) { g.save(); g.translate(Math.sin(clock * 95) * 1.3, Math.cos(clock * 81) * 1.1); drawPick(); g.restore(); } else drawPick();
+};
+const drawPick = () => {
+  if (both) { g.lineCap = 'round'; g.lineJoin = 'round'; for (const d of [-1, 1]) { const x = cx(tip.y) + d * (half(tip.y) - 8), P = stem(x, tip.y); for (const [w, c] of [[8, '#8a5a2a'], [5, '#ecc680']] as [number, string][]) { g.beginPath(); curve(P); stroke(w, c); } g.beginPath(); g.ellipse(x, tip.y, 6, 8, 0, 0, TAU); g.fillStyle = '#f3cd85'; g.fill(); stroke(2.4, '#8a5a2a'); } return; }
   const { x, y } = tip, P = stem(x, y); if (tool === 3) { const gap = grab >= 0 || tip.on ? 5 : 8; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [d, c] of [[1, '#8fc7c9'], [-1, '#cdeeea']] as [number, string][]) for (const [w, col] of [[9, '#3a6f78'], [5.5, c]] as [number, string][]) { g.beginPath(); curve(P.map((p, k) => ({ x: p.x + d * (k ? gap + 2 : gap), y: p.y + (k ? 0 : grab >= 0 ? 16 : 5) }))); stroke(w, col); } return; } g.lineCap = 'round'; g.lineJoin = 'round'; const line = (w: number, c: string, o = 0) => { g.beginPath(); curve(P.map(p => ({ x: p.x + o, y: p.y }))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
   if (tool === 1) {
     const d = y > (node[Math.max(0, headOf())].y - 16) ? rod.side : -1; line(9, '#8a5a2a'); line(6, '#ecc680'); line(2, '#fbe5b4', -1);
@@ -644,7 +672,7 @@ const drawTool = () => {
   }
 };
 const drawLean = () => { // 曲がり角: いま引いている向き
-  if (!bent || grab < 0 || outT) return; const { x, y } = tip; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (!bent || grab < 0 || outT) return; const x = node[grab].x, y = node[grab].y - 16; g.lineCap = 'round'; g.lineJoin = 'round';
   for (const d of [-1, 1]) { const on = smooth(.2, .75, lean * d), X = x + d * (50 + on * 10); for (const [w, c] of [[11, `rgba(60,16,30,${.35 + on * .5})`], [6, `rgba(255,243,223,${.38 + on * .62})`]] as [number, string][]) { g.beginPath(); g.moveTo(X - d * 6, y - 11); g.lineTo(X + d * 5, y); g.lineTo(X - d * 6, y + 11); stroke(w, c); } }
 };
 const drawGuide = () => { // 最初の一手だけ、触る場所を示す
@@ -664,17 +692,17 @@ const draw = (quiet = false) => { // quiet: 切り替わりの途中。道具は
   drawEar(); const pieces = []; for (let i = 0; i < N;) { const z = tailOf(i); if (!node[i].gone) pieces.push([i, z]); i = z + 1; }
   drawStick(false); for (const [a, z] of pieces.reverse()) drawWax(node.slice(a, z + 1), link.slice(a, z + 1)); drawStick(true);
   for (const k of goo) { g.lineCap = 'round'; for (const o of [-6, 1, 7]) { g.beginPath(); g.moveTo(k.x0, k.y0 + o); g.quadraticCurveTo((k.x0 + tip.x) / 2, (k.y0 + tip.y) / 2 + 12 + o, tip.x, tip.y + o * .3); stroke(3.4 * (1 - k.t / .3), '#e09a3c'); } }
-  if (carry('light')) drawSee(); else drawDark(); if (!quiet) { drawGuide(); if (tool & 1) drawTool(); drawFx(); if (!(tool & 1)) drawTool(); drawLean(); } g.restore();
+  if (carry('light')) drawSee(); else drawDark(); if (!quiet) { drawGuide(); if (tool & 1) drawTool(); drawFroth(); drawFx(); if (peg && grab >= 0) drawHeld(); if (!(tool & 1) && !(peg && tool === 2)) drawTool(); drawLean(); } g.restore();
 };
 const laid = (ns: PieceNode[], len: number, sag = 0) => { let x = -len / 2 + 7; return ns.map((n, i) => { const o = { ...n, lay: 1, x, y: Math.sin(i * .45 + ns[0].bump[0]) * 6 + sag }; x += n.step; return o; }); }; // 取れたものを横に寝かせる
 let acc = 0;
 return {
   open, keep, state, make, drawWax, laid, fit, draw, letGo, drawLaid: (i: Piece) => drawWax(i.flat ??= laid(i.ns, i.len, i.sag), i.ns.map(n => ({ ...n.link, pull: 0 }))),
   run(dt: number) { acc += dt; while (acc >= 1 / 240) { acc -= 1 / 240; if (phase === 'play') step(1 / 240); if (hold > 0) { acc = 0; break; } } slowStep(dt); },
-  aim(x: number, y: number) { tip.tx = (x - OX) / S; tip.ty = y / S + cam; }, press() { tip.on = true; tip.dt = bent ? .15 : 0; const h = node[headOf()]; tongs = tool === 3 && !!h && Math.abs(tip.tx - h.x) < 32 && Math.hypot(tip.tx - h.x, tip.ty - h.y + 16) < 46; }, lift() { tip.on = false; if (grab >= 0) letGo(); }, up: 58,
-  swap() { if (grab >= 0) letGo(); tip.on = false; tip.x = 195; tip.y = rod.y = Math.min(200, 200 + cam); },
+  aim(x: number, y: number) { tip.tx = (x - OX) / S; tip.ty = y / S + cam; }, press() { if (peg && tool === 2) { const n = node[grab]; if (Math.hypot(tip.tx - n.x, tip.ty - n.y + 16) < 70) { off = { x: peg.x - tip.tx, y: peg.y - tip.ty }; peg = null; snd.grip(); } else letGo(); } tip.on = true; tip.dt = bent ? .15 : 0; const h = node[headOf()]; tongs = !peg && tool === 3 && !!h && Math.abs(tip.tx - h.x) < 32 && Math.hypot(tip.tx - h.x, tip.ty - h.y + 16) < 46; }, lift() { tip.on = false; if (grab < 0 || peg && tool !== 2) return; if (!peg && tool === 2 && !outT && !caught && has('hold')) { peg = tug(); off = { x: 0, y: 0 }; snd.grip(); say('はりついた。引いたまま、ほかの道具を使える', 3); } else letGo(); }, up: 58,
+  swap() { if (grab >= 0 && !peg) letGo(); tip.on = false; tip.x = 195; tip.y = rod.y = Math.min(200, 200 + cam); },
   anchor(i: Big) { const h = i.sec!.node.findIndex(n => !n.gone), n = i.sec!.node[Math.min(N - 1, Math.max(0, h) + 1)]; return { x: OX + cx(n.y0) * S, y: (n.y0 - Math.min(0, i.sec!.node[Math.max(0, h)].y0 - 180)) * S, r: P.w[2] * S }; }, // 切り替わりで、上からの大物と重ねる所
-  get torn() { return tornN; }, get bent() { return bent; }, get humps() { return humps; }, get lean() { return lean; }, get caught() { return caught; }, get node() { return node; }, get link() { return link; }, get stick() { return stick; }, get grab() { return grab; }, get cam() { return cam; }, get S() { return S; }, get OX() { return OX; }, get outT() { return outT; }, get tension() { return tension; }, get tongs() { return tongs; }, get rod() { return rod; }, get cork() { return cork; }, get popped() { return popped; }, get pops() { return pops; }, get fv() { return fv; }, get pain() { return pain; }, get tip() { return tip; }, get phase() { return phase; }, frontier, cx, half, headOf, reach, W2, get T() { return T; },
+  get torn() { return tornN; }, get bent() { return bent; }, get humps() { return humps; }, get lean() { return lean; }, get caught() { return caught; }, get node() { return node; }, get link() { return link; }, get stick() { return stick; }, get grab() { return grab; }, get peg() { return peg; }, get froth() { return froth; }, get cam() { return cam; }, get S() { return S; }, get OX() { return OX; }, get outT() { return outT; }, get tension() { return tension; }, get tongs() { return tongs; }, get rod() { return rod; }, get cork() { return cork; }, get popped() { return popped; }, get pops() { return pops; }, get fv() { return fv; }, get pain() { return pain; }, get tip() { return tip; }, get phase() { return phase; }, frontier, cx, half, headOf, reach, W2, get T() { return T; },
 };
 })();
 
@@ -755,6 +783,7 @@ const pick = (dt: number) => { // 耳かき。ふれてやさしく動かすと�
 };
 const suck = (dt: number) => { // 吸引。かけらは吸い取り、大物にふれたら断面へ
   if (!tip.on || clenchT < T.shut) { on = null; return; }
+  if (has('wide')) for (const i of reachable()) if (i.kind === 'flake' && i.fall >= .8) { const q = seen(i), d = Math.hypot(tip.sx - q.x, tip.sy - q.y) - q.r; if (d > GEAR.wide * S || d < 12 * S) continue; i.wobV += (Math.random() - .5) * 4; if (wear(i, (i.loose ? T.suckLoose : i.wet > .3 ? T.suckWet : T.suck) * .7 * dt)) { snd.out(); deliver(i, tip.sx, tip.sy); } }
   on = contact(12); if (!on) { dwellT = 0; return; } const i = on; if (i.kind !== 'flake') { meet(i, dt); return; } dwellT = 0;
   i.wobV += (Math.random() - .5) * 3; if (Math.random() < dt * 20) snd.tick(.8); if (wear(i, (i.loose ? T.suckLoose : i.wet > .3 ? T.suckWet : T.suck) * dt)) { snd.out(); deliver(i, tip.sx, tip.sy); on = null; }
 };
@@ -778,15 +807,16 @@ const stroll = (dt: number) => {
 
 const step = (dt: number) => {
   clenchT += dt; fresh -= dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.k -= dt * .16) > 0);
-  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt / S : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9);
+  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt / S : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor);
   if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = 0; trip = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = .86; bits = []; sparks = []; rings = []; } }
   idle = tip.on ? 0 : idle + dt; if (walk || idle > .6 && !turn) { const k = Math.min(1, dt * (walk ? 10 : 5)); tip.sx += (OX + 96 * S - tip.sx) * k; tip.sy += (OY + 150 * S - tip.sy) * k; } // 進むあいだと、手を離したあとは、道具を手前に引いておく
   else if (tool === 1 && clenchT < T.shut && tip.on) { const a = Math.atan2(tip.ty - OY, tip.tx - OX), r = Math.max(rimR() * 1.05, Math.hypot(tip.tx - OX, tip.ty - OY)), k = Math.min(1, dt * 30); tip.sx += (OX + Math.cos(a) * r - tip.sx) * k; tip.sy += (OY + Math.sin(a) * r - tip.sy) * k; } else { const k = Math.min(1, dt * 48); tip.sx += (tip.tx - tip.sx) * k; tip.sy += (tip.ty - tip.sy) * k; }
   let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool & 1 || tool === 4) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on) pour(dt); if (tool === 2) suck(dt); } }
   if (!hurting) pain = Math.max(0, pain - dt * T.calmDown); snd.loop('slide', 0); snd.loop('suck', tool === 2 && tip.on && !walk && phase === 'play' && !turn ? .16 : 0, 380);
   for (const i of items) { i.wobV += (-i.wob * 700 - i.wobV * 11) * dt; i.wob += i.wobV * dt; i.fall = Math.min(1, i.fall + dt * 2.6); if (i.pop !== undefined) i.pop = Math.min(1, i.pop + dt * 5); if (i.kind === 'flake') i.lift += ((i.loose ? 1 : 1 - i.hp[0]) - i.lift) * Math.min(1, dt * 12); }
+  for (const i of items) if (i.foam) { i.foam = Math.max(0, i.foam - dt); if (i.kind === 'flake' && i.where === 'wall') { wear(i, dt * .9); if (Math.random() < dt * 12) spark(...place(i), 1, 40, '#e9fbff'); } } // 泡がついたものは、ひとりでにはがれる
   for (const d of drops) { d.v += 900 * dt; d.z += d.v * dt; const z = wallAt(d.sx, d.sy), hit = z < 0 ? null : reachable().filter(i => { const q = seen(i); return Math.hypot(d.sx - q.x, d.sy - q.y) < q.r + 12 * S; }).sort((a, b) => a.z - b.z)[0], land = z < 0 ? cam.z : hit ? hit.z - 10 : Math.min(z, cam.z + 330);
-    if (d.z >= land) { d.dead = 1; const p = back(d.sx, d.sy, land); snd.drop(); ring(...p, land, 22, .4, '150,232,255'); spark(...p, land, 3, 45, '#a9ecff'); if (hit?.kind === 'flake') { hit.wet = Math.min(1, hit.wet + T.drop); hit.wobV += 4; } } }
+    if (d.z >= land) { d.dead = 1; const p = back(d.sx, d.sy, land); snd.drop(); ring(...p, land, 22, .4, '150,232,255'); spark(...p, land, 3, 45, '#a9ecff'); if (hit?.kind === 'flake') { hit.wet = Math.min(1, hit.wet + T.drop); if (has('foam')) hit.foam = 1.6; hit.wobV += 4; } } }
   drops = drops.filter(d => !d.dead); puff *= Math.exp(-dt * 5);
   for (const b of bits) { b.t += dt; b.vz += 640 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.s * dt; const [ax, ay] = axis(b.z), dx = b.x - ax, dy = b.y - ay, r = Math.hypot(dx, dy), inn = r < 116; if (inn && b.z > 0) { const m = radius(b.z) - 4; if (r > m) { b.x = ax + dx * m / r; b.y = ay + dy * m / r; b.vz *= .9; } } if (!inn && cam.z < 40 && b.z > -2 && b.z < 40) { b.z = -2; b.vz *= -.2; b.vx *= .5; b.vy *= .5; b.s *= .4; } }
   bits = bits.filter(b => b.t < 2.4);
@@ -962,6 +992,7 @@ return {
 // ── 壁の正面: 貼りついた薄いものを、端からつまんで折り返す ───────────────────
 // 膜は細かい点の集まり。点ごとに、壁へのくっつき（hp）を持つ。つまむと、指とつまんだ所の真ん中に折り目ができ、折り目の手前の点からはがれていく
 const film = (() => {
+let froth: { x: number; y: number; t: number }[] = [], springT = 0, twitch = 0; // 泡、ばねのピンセットが次にゆれるまで、ゆれている度合い
 let damp = 0; // 綿棒がふくんでいる液
 const T = SHEET, Q = 2, PAD = 14; // Q: 絵の細かさ、PAD: まわりの余白
 type Pin = { side: number; swayT: number; mx: number; my: number; f: Film; x: number; y: number; d: number; D: number; nx: number; ny: number; strain: number; tearT: number; sx: number; sy: number };
@@ -1003,7 +1034,7 @@ const paint = (f: Film, r: Rand) => { // 乾いた蜜のような、割れやす
 const cover = () => { films.forEach((f, i) => { for (const c of f.cells) c.under = films.slice(i + 1).some(o => o.cells.some(q => Math.abs(q.x + o.x - c.x - f.x) < T.step * .8 && Math.abs(q.y + o.y - c.y - f.y) < T.step * .8)); }); };
 
 const open = (i: Sheet, done: () => void) => { // 途中で上からに戻ったものは、続きから
-  cur = i; onDone = done; i.films ??= i.spec.map((d, k) => make(d, i.seed + k * 101)); films = i.films; told = {}; pin = flop = null; damp = 0; drops = []; bits = []; rings = []; reds = []; shake = tense = nextT = fv = pain = scrT = 0; clenchT = 9; tip.on = moved = false; tip.x = tip.tx = 130; tip.y = tip.ty = 150; idle = 9; cover();
+  cur = i; onDone = done; i.films ??= i.spec.map((d, k) => make(d, i.seed + k * 101)); films = i.films; told = {}; pin = flop = null; damp = 0; froth = []; springT = twitch = 0; drops = []; bits = []; rings = []; reds = []; shake = tense = nextT = fv = pain = scrT = 0; clenchT = 9; tip.on = moved = false; tip.x = tip.tx = 130; tip.y = tip.ty = 150; idle = 9; cover();
   say(films.length > 1 ? `${films.length}枚が重なっている` : films.some(f => f.seams.length) ? '薄いすじが入っている' : 'ふちを浮かせてから、つまんではがす', 4);
 };
 const crumb = (x: number, y: number, n: number, pow: number) => { for (let i = 0; i < n && bits.length < 90; i++) { const a = Math.random() * TAU, v = pow * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - pow * .3, r: 1.2 + Math.random() * 2.6, t: 0, k: Math.random() }); } };
@@ -1056,11 +1087,12 @@ const sweep = (all: boolean) => { while (scraps >= T.scrap || all && scraps > 0)
 
 const step = (dt: number) => {
   idle = tip.on ? 0 : idle + dt; if (idle > .7) { tip.tx = 130; tip.ty = 150; } clenchT += dt; for (const r of reds) r.k -= dt * .4; reds = reds.filter(r => r.k > 0); // 手を離しているあいだは、道具をよけておく
-  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); tip.x += (tip.tx - tip.x) * Math.min(1, dt * 40); tip.y += (tip.ty - tip.y) * Math.min(1, dt * 40);
+  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor); tip.x += (tip.tx - tip.x) * Math.min(1, dt * 40); tip.y += (tip.ty - tip.y) * Math.min(1, dt * 40);
   if (pin) {
     const p = pin, f = p.f, vx = tip.x - f.x - p.x - p.sx, vy = tip.y - f.y - p.y - p.sy, m = Math.hypot(vx, vy), k = Math.min(1, dt * 14 * smooth(4, 20, m)); // 折り返す向きは、指の向きに少し遅れて変わる
     if (m > 3) { if (!p.nx && !p.ny) { p.nx = vx / m; p.ny = vy / m; } const turn = k * (p.swayT < .5 ? .25 : 1); p.nx += (vx / m - p.nx) * turn; p.ny += (vy / m - p.ny) * turn; const q = Math.hypot(p.nx, p.ny) || 1; p.nx /= q; p.ny /= q; }
     p.mx += (tip.x - p.mx) * Math.min(1, dt * 5); p.my += (tip.y - p.my) * Math.min(1, dt * 5); p.swayT += dt; const lat = -(tip.x - p.mx) * p.ny + (tip.y - p.my) * p.nx; if (Math.abs(lat) > T.sway && Math.sign(lat) !== p.side) { if (p.side && p.swayT > .05 && p.swayT < .7) rock(p, Math.abs(lat) > T.swayMax || fv > 900); p.side = Math.sign(lat); p.swayT = 0; }
+    if (has('spring')) { if (fv < GEAR.rest && p.D > 6 && p.tearT < .2) { springT += dt; if (springT > GEAR.twitch) { springT = 0; twitch = 1; rock(p, false); } } else springT = 0; }
     const D = Math.max(0, (vx * p.nx + vy * p.ny) / 2), s = (c: Cell) => (c.x - p.x) * p.nx + (c.y - p.y) * p.ny; let block = 1e9; for (const c of f.cells) if (c.hp > 0) block = Math.min(block, s(c)); const to = clamp(block - 5, 0, D);
     p.d += (to - p.d) * Math.min(1, dt * 26); if (p.d > block - 4) p.d = Math.max(0, block - 4); p.D = D; p.strain = Math.max(0, D - to);
     let wet = 0, n = 0, ix = 0, iy = 0; for (const c of f.cells) if (c.hp > 0) { const q = Math.hypot(c.x - p.x, c.y - p.y) || 1; if (q < 80) { ix += (c.x - p.x) / q; iy += (c.y - p.y) / q; } } const inn = (ix * p.nx + iy * p.ny) / (Math.hypot(ix, iy) || 1), rate = T.peel * Math.min(p.strain, T.limit) * smooth(-.05, .3, ix || iy ? inn : 1) * dt; // 膜の外へ引いても、めくれない
@@ -1081,7 +1113,8 @@ const step = (dt: number) => {
     if (need) { if (tank > 0) { tank--; damp = SWAB.spread; snd.drop(); } else if (hintT <= 0) say('液を使い切った。あとは、ほかの道具で浮かせる', 3); }
   }
   if (tool === 0 && tip.on && tank > 0) { tip.dt -= dt; if (tip.dt <= 0) { tip.dt = .28; tank--; drops.push({ x: tip.x, y: tip.y + 6, t: 0 }); } } else if (tool === 0 && tip.on && hintT <= 0) say('液を使い切った。あとは、ほかの道具で浮かせる', 3);
-  for (const d of drops) if ((d.t += dt) > .16 && !d.hit) { d.hit = 1; snd.drop(); rings.push({ x: d.x, y: d.y + 14, t: 0, r: 26, wet: 1 }); for (const f of films) for (const c of f.cells) { const q = Math.hypot(c.x + f.x - d.x, c.y + f.y - d.y - 14); if (q < T.drop) c.wet = Math.min(1, c.wet + T.soak * (1.2 - q / T.drop)); } }
+  for (const d of drops) if ((d.t += dt) > .16 && !d.hit) { d.hit = 1; snd.drop(); rings.push({ x: d.x, y: d.y + 14, t: 0, r: 26, wet: 1 }); for (const f of films) for (const c of f.cells) { const q = Math.hypot(c.x + f.x - d.x, c.y + f.y - d.y - 14); if (q < T.drop) c.wet = Math.min(1, c.wet + T.soak * (1.2 - q / T.drop)); } if (has('foam')) froth.push({ x: d.x, y: d.y + 14, t: 0 }); }
+  for (const q of froth) { q.t += dt; const r = T.drop + q.t * GEAR.frothGrow; for (const f of films) for (const c of f.cells) if (!c.under && Math.hypot(c.x + f.x - q.x, c.y + f.y - q.y) < r) c.wet = Math.min(1, c.wet + dt * GEAR.frothFilm); if (Math.random() < dt * 9) snd.fizz(); } froth = froth.filter(q => q.t < GEAR.bubble); twitch *= Math.exp(-dt * 9);
   drops = drops.filter(d => !d.hit); for (const b of bits) { b.t += dt; b.vy += 420 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } bits = bits.filter(b => b.t < 1.4); for (const r of rings) r.t += dt * 2; rings = rings.filter(r => r.t < 1); shake *= Math.exp(-dt * 9);
   sweep(!films.length); if (!films.length && (nextT += dt) > .45) { nextT = -1e9; onDone(); }
 };
@@ -1109,7 +1142,7 @@ const drawFilm = (f: Film) => {
     if (give > T.creak) for (let i = 0; i < 9; i++) { const u = (i - 4) * 17 + Math.sin(i * 7.3) * 6, len = (give - T.creak) / (1 - T.creak) * (13 + Math.sin(i * 3.1) * 7), at = (a: number, q: number): [number, number] => [p.x + p.nx * (p.d + a) - p.ny * q, p.y + p.ny * (p.d + a) + p.nx * q]; g.beginPath(); g.moveTo(...at(0, u)); g.lineTo(...at(len * .5, u + 4)); g.lineTo(...at(len, u - 2)); g.lineCap = 'round'; stroke(2.2, '#8a4c18'); } } // 細かいひび
   g.restore(); for (const e of folds) flap(f, e); g.restore();
 };
-const drawTool = () => { const x = tip.x, y = tip.y, ex = x + 150, ey = y + 520; g.lineCap = 'round'; g.lineJoin = 'round';
+const drawTool = () => { const buzzing = !calm && tip.on && tool === 1 && has('motor'), x = tip.x + (buzzing ? Math.sin(clock * 95) * 1.4 : calm ? 0 : Math.sin(clock * 70) * twitch * 4), y = tip.y, ex = x + 150, ey = y + 520; g.lineCap = 'round'; g.lineJoin = 'round';
   if (tool === 3) { const gap = pin ? 1.5 : 9, j = pin && tense > T.warn && !calm ? (Math.random() - .5) * tense * 3 : 0; g.save(); g.translate(j, j * .6); for (const [d, c1] of [[1, '#8fc7c9'], [-1, '#cdeeea']] as [number, string][]) for (const [w, c] of [[13, '#3a6f78'], [8.5, c1]] as [number, string][]) { g.beginPath(); g.moveTo(x + d * gap * .5, y); g.quadraticCurveTo(x + 24 + d * (gap + 9), y + 90, x + 84 + d * 8, y + 270); g.lineTo(ex, ey); stroke(w, c); } g.restore(); }
   else if (tool === 1) { for (const [w, c] of [[14, '#8a5a2a'], [9.5, '#ecc680'], [3, '#fcebc6']] as [number, string][]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y + 110, ex, ey); stroke(w, c); } g.beginPath(); g.ellipse(x, y, 13, 9.5, .3, 0, TAU); g.fillStyle = '#f5d596'; g.fill(); stroke(2.4, '#8a5a2a'); g.beginPath(); g.ellipse(x, y + 1, 8, 5, .3, 0, TAU); g.fillStyle = '#cf9f55'; g.fill(); }
   else if (tool === 4) { for (const [w, c] of [[10, '#6f9aa0'], [6.5, '#e8f6f4']] as [number, string][]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y + 110, ex, ey); stroke(w, c); } g.beginPath(); g.ellipse(x, y, 13, 19, -.2, 0, TAU); g.fillStyle = mix('#fffdf8', '#a9dcec', clamp(damp / SWAB.spread, 0, 1)); g.fill(); stroke(2.6, '#a9b9b8'); }
@@ -1119,6 +1152,7 @@ const drawTool = () => { const x = tip.x, y = tip.y, ex = x + 150, ey = y + 520;
 const drawGuide = () => { if (moved || tip.on || tool !== 3 && tool !== 1) return; const f = films.at(-1), e = f?.ends.find(e => e.cell.hp <= 0 && !e.cell.under); if (!e) return; const t = calm ? .5 : (clock * .5) % 1, k = smooth(.15, .85, t) * 70, x = f!.x + e.x, y = f!.y + e.y, al = Math.sin(t * Math.PI); if (tool === 1) { const w = calm ? 0 : Math.sin(t * TAU * 3) * 20, q = 10 + t * 12; g.beginPath(); g.arc(x + e.nx * q - e.ny * w, y + e.ny * q + e.nx * w, 13, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4, `rgba(255,252,236,${al})`); return; } g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + e.nx * k, y + e.ny * k); stroke(5, `rgba(255,252,236,${al * .7})`); g.beginPath(); g.arc(x + e.nx * k, y + e.ny * k, 13, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4, `rgba(255,252,236,${al})`); }; // つまんで折り返す動きを、最初だけ見せる
 const draw = (quiet = false) => { if (!quiet) drawWall(); g.save(); const j = calm ? 0 : shake; g.translate(OX + (Math.random() - .5) * j, OY + (Math.random() - .5) * j); g.scale(S, S);
   for (const r of reds) { const q = g.createRadialGradient(r.x, r.y, 4, r.x, r.y, 90); q.addColorStop(0, `rgba(255,96,100,${r.k * .6})`); q.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = q; g.fillRect(r.x - 90, r.y - 90, 180, 180); } for (const f of films) drawFilm(f);
+  for (const q of froth) { const k = Math.min(1, q.t * 3) * clamp((GEAR.bubble - q.t) * 2, 0, 1), r = T.drop + q.t * GEAR.frothGrow; for (let j = 0; j < 22; j++) { const a = j * 2.4, u = r * Math.sqrt((j + .5) / 22); g.beginPath(); g.arc(q.x + Math.cos(a) * u, q.y + Math.sin(a) * u, (3 + j * 3 % 5) * k, 0, TAU); g.fillStyle = 'rgba(236,251,255,.7)'; g.fill(); stroke(1.1, 'rgba(120,190,212,.6)'); } }
   for (const r of rings) { g.beginPath(); g.arc(r.x, r.y, r.r * (1 - (1 - r.t) ** 3), 0, TAU); stroke((r.wet ? 3 : 9) * (1 - r.t), r.wet ? `rgba(150,232,255,${1 - r.t})` : `rgba(255,243,207,${(1 - r.t) * .8})`); } for (const b of bits) { g.globalAlpha = 1 - smooth(.9, 1.4, b.t); g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fillStyle = b.k > .5 ? '#f3d592' : '#d59b45'; g.fill(); } g.globalAlpha = 1; for (const d of drops) { g.beginPath(); g.arc(d.x, d.y + d.t * 80, 5, 0, TAU); g.fillStyle = '#8ee3fa'; g.fill(); }
   if (!quiet) { drawGuide(); if (pin && (tense > T.warn || pin.tearT > 0)) { const give = pin.tearT / T.stretch, word = give > T.creak ? 'ミシミシ' : give > .05 ? 'のびー' : 'ピリピリ', k = give > .05 ? .4 + give * .8 : clamp((tense - T.warn) / (1 - T.warn), 0, 1) * .4, q = calm ? 0 : k * 3; g.save(); g.translate(clamp(tip.x + (tip.x > 60 ? -74 : 74), 60 - OX / S, (W - OX) / S - 60) + (Math.random() - .5) * q, tip.y - 34 + (Math.random() - .5) * q); g.rotate(-.1); g.font = `400 ${20 + k * 8}px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#7d3a12'; g.strokeText(word, 0, 0); g.fillStyle = give > T.creak ? '#ffd2a0' : '#fff3df'; g.fillText(word, 0, 0); g.restore(); } drawTool(); } g.restore();
 };
@@ -1280,7 +1314,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (!finger && Math.abs(
 addEventListener('resize', fit); document.addEventListener('visibilitychange', () => { last = performance.now(); });
 document.fonts?.load?.('400 20px "Mochiy Pop One"', 'いちばん奥の大物持っていく道具を、あとつ選ぶこの行くミミホリビクッピリのびーミシ枚のままと薄いもの合計点,+大物3つ、まるごとぜんぶ取れた大きい！とんでもなく0123456789mmこれまでで一番長い').catch(() => {});
 document.fonts?.load?.('700 16px "Zen Maru Gothic"', '透けて見える輪がくっつきひびは割れやすい青緑なら通せる').catch(() => {}); document.fonts?.load?.('400 20px "Mochiy Pop One"', 'レベルが開いたぜんぶのを取り終えた12345持っていくものを、つまで選ぶこれで行く' + LEVELS.map(q => q.name).join('')).catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', GEARS.map(q => q.name).join('') + '液あと道具を強化するこれにする残りも、で1つ選べるぶ何も持たずに始ピンセット' + ITEMS.map(q => q.name).join('')).catch(() => {});
-document.fonts?.load?.('700 16px "Zen Maru Gothic"', [...GEARS, ...ITEMS].map(q => q.what).join('') + 'レベルを取り終えると、開く持った' + Object.values(HELP).flat().join('') + '薄い膜浮いた端をさがす破れ重なって沿うすべっ上に別つっぱ待向変横切裂ねばる粒貼近づほぐ伸ゆするふちぜんぶ一気にすくう頭に膜がかぶさっている壁側をつまんで外す引けるのばして切る全部入り使い切ほかの道具もげた取れるのはこれだけレベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引ピンセット始める全部で滴もう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
+document.fonts?.load?.('700 16px "Zen Maru Gothic"', [...GEARS, ...ITEMS].map(q => q.what).join('') + 'レベルを取り終えると、開く持った' + Object.values(HELP).flat().join('') + 'はりついた引いたままほかの道具を使える薄い膜浮いた端をさがす破れ重なって沿うすべっ上に別つっぱ待向変横切裂ねばる粒貼近づほぐ伸ゆするふちぜんぶ一気にすくう頭に膜がかぶさっている壁側をつまんで外す引けるのばして切る全部入り使い切ほかの道具もげた取れるのはこれだけレベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引ピンセット始める全部で滴もう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
 fit(); reset(undefined, latest()); if (path.owed) visit(level); if (globalThis.__earTest) globalThis.__earTest({ GEARS, get path() { return path; }, set path(v) { path = v; savePath(); equip(); }, get picking() { return picking; }, visit, offers, paint(c: CanvasRenderingContext2D) { g = c; }, reset, get best() { return best; }, get show() { return show; }, get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, film, get here() { return here; }, get level() { return level; }, get tank() { return tank; }, get total() { return total(); }, knot, hook, tangle, get bag() { return bag; }, set bag(v) { bag = v; packing = false; equip(); }, ITEMS, get packing() { return packing; }, get broke() { return broke; }, get PLUGS() { return PLUGS; }, enter });
 requestAnimationFrame(t => { last = t; frame(t); });
 }
