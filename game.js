@@ -583,7 +583,7 @@ const pour = dt => { // 液。かけらはぬれて吸いやすくなる。大�
 // 進む。「奥へ」を1回押すと、次に何かが見える所まで進んで、自分で止まる
 const ahead = () => { const far = limit(); if (far - cam.z < 3) return null; const i = rest().filter(i => i.kind === 'flake' && i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; return i && i.z - T.ahead < far ? Math.max(cam.z + 40, i.z - T.ahead) : far; }; // 次に止まる所
 const behind = () => { const i = rest().filter(i => i.kind === 'flake' && i.z < cam.z + 8).sort((a, b) => b.z - a.z)[0]; return i ? Math.max(0, i.z - T.ahead) : null; }; // 手前に残したものの所
-const blocked = () => !!next() && limit() - cam.z < 3, clear = () => !reachable().some(i => i.kind === 'flake' && i.z > cam.z - 40 && i.z < cam.z + T.here + 10);
+const blocked = () => !!next() && limit() - cam.z < 3;
 const depart = to => { if (to === null || Math.abs(to - cam.z) < 1) return; for (const i of held()) deliver(i, tip.sx, tip.sy); on = null; peekT = 0; walk = Math.sign(to - cam.z); trip = { from: cam.z, to, t: 0, d: calm ? .3 : clamp(Math.abs(to - cam.z) / T.pace, .8, 2.6) }; };
 const stroll = dt => {
   const far = limit(); if (peekT > 0 && (peekT -= dt) <= 0) { const i = rest().filter(i => i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; if (i) depart(Math.min(cam.z + T.peek, i.z - T.light - 20, far)); else if (rest().length) say('奥まで来た。手前に残りがある', 3.4); } // 大物を抜いたあと、空いた先へ少しだけ進んで見せる
@@ -754,7 +754,7 @@ const draw = (quiet = false) => {
 };
 let acc = 0;
 return {
-  reset, fit, draw, seen, sprite, rest, held, bigs, next, limit, near, reachable, ahead, behind, blocked, clear, END,
+  reset, fit, draw, seen, sprite, rest, held, bigs, next, limit, near, reachable, ahead, behind, blocked, END,
   run(dt) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; Z = S * zoom; step(1 / 120); if (turn && !turn.t) { acc = 0; break; } } },
   aim(x, y) { tip.tx = x; tip.ty = y; },
   press() { tip.on = true; tip.dt = 0; fv = 0; fresh = .1; dwellT = 0; tip.sx = tip.lx = tip.tx; tip.sy = tip.ly = tip.ty; }, up: 62,
@@ -781,7 +781,7 @@ const LONG = .62; // 大物を並べるときの縮め方
 const span = i => i.kind === 'big' ? i.len * LONG + 6 : i.r * 2.3, tall = i => i.kind === 'big' ? i.r * 2.2 * LONG : i.r * 2.3;
 const piece = (i, k) => { if (i.kind === 'big') { g.save(); g.scale(k * LONG, k * LONG); side.drawLaid(i); g.restore(); } else above.sprite(i, i.r * k); }; // 取れたもの1つを、まん中を原点にして描く。大物は横に寝かせる
 let ui = [];
-const HELP = { above: ['小さいものにたらすと、やわらかくなる', '小さいものは、こすって外へ出す', '小さいものは、ふれて吸い取る'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'] }, NAMES = ['液', '耳かき', '吸引'];
+const HELP = { above: ['小さいものをぬらす。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '小さいものを吸う。「奥へ」で先へ進む'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'] }, NAMES = ['液', '耳かき', '吸引'];
 const sheet = () => ({ x: 12, y: 54, s: 92 * U }); // ティッシュの場所
 const small = i => i.kind === 'big' ? .19 : Math.min(8, i.r * .42) / i.r; // ティッシュの上での縮め方
 const slot = i => { const { x, y, s } = sheet(), n = i.slot; return i.kind === 'big' ? { x: x + s * (.27 + (n % 2) * .46), y: y + s * (.5 + Math.floor(n / 2) % 3 * .18) } : { x: x + s * (.13 + (n % 5) * .185) + ((n * 7) % 3 - 1) * 1.5, y: y + s * (.13 + Math.floor(n % 15 / 5) * .15) + ((n * 5) % 3 - 1) * 1.5 }; }; // 大物は下の段に寝かせる
@@ -798,10 +798,10 @@ const drawDepth = (x, y, h) => { // どこまで来たか。上が耳の口、�
   g.beginPath(); g.moveTo(x + 9, here); g.lineTo(x + 18, here - 6); g.lineTo(x + 18, here + 6); g.closePath(); g.lineJoin = 'round'; stroke(3, 'rgba(34,20,30,.6)'); g.fillStyle = '#fff3df'; g.fill();
 };
 const chevron = (x, y, r, way, c, w) => { g.beginPath(); g.moveTo(x - r, y + way * r * .5); g.lineTo(x, y - way * r * .5); g.lineTo(x + r, y + way * r * .5); g.lineCap = g.lineJoin = 'round'; stroke(w, c); };
-const drawMove = (x0, y0, bw) => { // 進むボタン。その場が片づくと、「奥へ」が光る。横長の画面では、穴の右に置く
-  const h = 50 * U, y = y0 - h - 12 * U, wn = 100 * U, wf = 158 * U, gap = 10 * U, x = W > bw * 1.6 ? W / 2 + 205 * above.S : x0 + (bw - wn - gap - wf) / 2, far = above.ahead() !== null, left = above.behind() !== null, moving = above.walking;
-  if (above.cam.z > 3) { const on = moving < 0, hot = left && !far && !above.blocked(), k = hot && !calm ? .5 + .5 * Math.sin(clock * 5) : 0; g.globalAlpha = (left || on ? 1 : .62) * (moving > 0 ? .4 : 1); round(x, y + 4 * U, wn, h - 8 * U, 21 * U); g.fillStyle = on || hot ? '#ffb23e' : 'rgba(6,40,50,.82)'; g.fill(); stroke(2 + k * 2, hot ? '#fff3df' : 'rgba(255,243,223,.75)'); const c = on || hot ? '#3a1d12' : '#fff3df'; chevron(x + 22 * U, y + h / 2, 7 * U, -1, c, 3.4 * U); text('手前へ', x + 63 * U, y + h / 2 + 1, 15 * U, c, 'center', FONT, 900); g.globalAlpha = 1; if (!moving) ui.push({ id: 'near', x: x - 2, y: y - 4, w: wn + 4, h: h + 10 }); }
-  if (far || moving > 0) { const X = x + wn + gap, hot = above.clear() && !moving, k = hot && !calm ? .5 + .5 * Math.sin(clock * 5) : 0; if (hot) { round(X - 5 - k * 5, y - 5 - k * 5, wf + 10 + k * 10, h + 10 + k * 10, 30 * U); g.fillStyle = `rgba(255,206,120,${.25 + k * .35})`; g.fill(); } round(X, y, wf, h, 25 * U); g.fillStyle = hot || moving > 0 ? '#ffb23e' : 'rgba(6,40,50,.86)'; g.fill(); stroke(3, '#fff3df'); const c = hot || moving > 0 ? '#3a1d12' : '#fff3df', u = calm ? 0 : hot || moving > 0 ? (clock * (moving ? 2.4 : 1.1)) % 1 : 0; for (const o of [0, 1]) { g.globalAlpha = hot || moving ? calm ? 1 : .5 + .5 * Math.max(0, Math.sin((u + o * .3) * TAU)) : 1; chevron(X + 36 * U, y + h / 2 + (o ? -7 : 5) * U, 9 * U, 1, c, 4 * U); } g.globalAlpha = 1; text('奥へ', X + 95 * U, y + h / 2 + 1, 20 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'far', x: X - 4, y: y - 6, w: wf + 8, h: h + 14 }); }
+const drawMove = (x0, y0, bw) => { // 進むボタン。いつ進むかは遊ぶ人が決めるので、見た目はいつも同じにする。横長の画面では、穴の右に置く
+  const h = 50 * U, y = y0 - h - 12 * U, wn = 100 * U, wf = 158 * U, gap = 10 * U, x = W > bw * 1.6 ? W / 2 + 205 * above.S : x0 + (bw - wn - gap - wf) / 2, X = x + wn + gap, moving = above.walking, c = '#fff3df';
+  if (above.cam.z > 3) { round(x, y + 4 * U, wn, h - 8 * U, 21 * U); g.fillStyle = '#324346'; g.fill(); stroke(2, c); chevron(x + 22 * U, y + h / 2, 7 * U, -1, c, 3.4 * U); text('手前へ', x + 63 * U, y + h / 2 + 1, 15 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'near', x: x - 2, y: y - 4, w: wn + 4, h: h + 10 }); }
+  if (above.ahead() !== null || moving > 0) { round(X, y, wf, h, 25 * U); g.fillStyle = '#283d41'; g.fill(); stroke(3, c); for (const o of [5, -7]) chevron(X + 36 * U, y + h / 2 + o * U, 9 * U, 1, c, 4 * U); text('奥へ', X + 95 * U, y + h / 2 + 1, 20 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'far', x: X - 4, y: y - 6, w: wf + 8, h: h + 14 }); }
 };
 const drawUI = () => {
   ui = []; const hh = 104 * U, y0 = H - hh, bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode === 'side' && !turn;
@@ -816,7 +816,7 @@ const drawUI = () => {
   for (const f of fly) { const k = smooth(0, 1, f.t), q = slot(f.i), big = f.i.kind === 'big', s = lerp(big ? side.S / LONG : 1.25 * above.S, small(f.i) * U, k); g.save(); g.translate(lerp(f.x, q.x, k), lerp(f.y, q.y, k) - Math.sin(k * Math.PI) * 46); g.rotate(big ? (1 - k) * TAU / 4 : k * 5); piece(f.i, s * (1 + Math.sin(k * Math.PI) * .2)); g.restore(); }
   // 道具の台
   g.save(); g.translate(0, e * (hh + 60)); g.fillStyle = '#0a333d'; g.fillRect(0, y0, W, hh + 80); g.fillStyle = '#1b6a70'; g.fillRect(0, y0, W, 3);
-  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : mode === 'above' && !turn && phase === 'play' && above.ahead() !== null && above.clear() ? '「奥へ」を押すと、先へ進む' : mode === 'above' && !turn && phase === 'play' && !above.walking && above.ahead() === null && !above.blocked() && above.clear() ? '「手前へ」を押すと、残したものへ戻る' : HELP[turn?.dir > 0 ? 'side' : mode][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
+  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[turn?.dir > 0 ? 'side' : mode][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
   NAMES.forEach((name, i) => { const x = x0 + m + i * (pw + m), on = tool === i, tip = nudgeT > 0 && nudge === i && !on; round(x, py + (on ? 0 : 3), pw, ph - (on ? 0 : 3), 16 * U); g.fillStyle = on ? '#fff0d4' : '#15525b'; g.fill(); if (on) { stroke(3, '#ffb23e'); g.beginPath(); g.arc(x + 27 * U, py + ph / 2, 23 * U, 0, TAU); g.fillStyle = '#0f454e'; g.fill(); } else if (tip) stroke(2 + 3 * Math.abs(Math.sin(clock * 5)), '#ffd27a'); icon(i, x + 27 * U, py + ph / 2, .82 * U);
     text(name, x + (pw + 52 * U) / 2, py + ph / 2 + 1, 15.5 * U, on ? '#3a1d12' : '#e2f5f2', 'center', FONT, 900); if (phase === 'play') ui.push({ id: i, x, y: py - 4, w: pw, h: ph + 12 }); });
   g.restore(); if (e > 0) result(e);

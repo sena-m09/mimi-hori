@@ -34,7 +34,7 @@ export function play(way, { seed = 1, shots = '', max = 420, size = [390, 740], 
   go(80); shot('00start');
   while (busy()) { if (G.turn) { wait(); continue; } if (G.mode === 'side') { big(A.items.find(i => i.sec?.node === D.node)); continue; }
     if (A.held().length) { if (!down) press(x, y); const [ox, oy] = A.O; move(ox + A.rim * 1.2, oy, o.carry); lift(); continue; }
-    for (let k = 0; k < 120 && busy() && (A.walking || A.peeking); k++) go(); const nb = A.next(), fl = A.rest().filter(i => i.kind === 'flake').sort((p, q) => p.z - q.z), f = fl.find(visible); if (f && !(o.skip && nb)) { flake(f); if (A.clear()) shot('2clear'); else if (A.cam.z > 60) shot('1left'); continue; }
+    for (let k = 0; k < 120 && busy() && (A.walking || A.peeking); k++) go(); const nb = A.next(), fl = A.rest().filter(i => i.kind === 'flake').sort((p, q) => p.z - q.z), f = fl.find(visible); if (f && !(o.skip && nb)) { flake(f); if (!A.reachable().some(i => i.kind === 'flake' && i.z < A.cam.z + 155)) shot('2clear'); else if (A.cam.z > 60) shot('1left'); continue; }
     if (nb && A.near(nb)) { big(nb); shot(`${nb.plug}j-after`); if (A.peeking || A.walking) { for (let k = 0; k < 150 && busy() && (A.walking || A.peeking); k++) go(); shot(`${nb.plug}k-peek`); } continue; } if (!A.rest().length) { wait(); go(5); continue; }
     if (!tap(A.ahead() !== null && (nb || fl.some(i => i.z > A.cam.z)) ? 'far' : 'near')) go(10); }
   lift(); if (shots) { for (let k = 0; k < 400 && G.phase === 'end' && k < 110; k++) b.tick(); shot('13clean'); b.tick(230); shot('14end'); }
