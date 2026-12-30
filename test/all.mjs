@@ -13,6 +13,7 @@ const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。
   ['曲がり角: 強化していても、考えた引き方で抜ける', 'gear.mjs solve 3 3', out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.丸ごと >= r.全部 * .8 && !r.終わらない; }, { GEAR: ALL }],
   ...['3 3', '5 3'].map(q => ['曲がり角のある大物: 強化した道具で考えずに引いても、丸ごと抜けない', `gear.mjs geared ${q}`, none, { GEAR: ALL }]),
   ...LV.map(n => [`レベル${n}: ぜんぶ強化して、でたらめに触っても、壊れない`, `monkey.mjs 9 120 ${n}`, out => /^ok /m.test(out), { GEAR: ALL }]),
+  ['はりつく吸盤を、薄い膜で使える', 'filmhold.mjs', () => true],
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];
 const cwd = new URL('.', import.meta.url), t0 = Date.now(); fs.mkdirSync(new URL('shots/', cwd), { recursive: true }); let bad = 0, n = 0;
