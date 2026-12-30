@@ -4,10 +4,19 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "check": "tsc && node build.mjs --check"
+    "check": "tsc && node build.mjs --check",
+    "lint": "eslint .",
+    "test": "npm run test:unit && npm run test:play",
+    "test:unit": "node --test \"test/unit/*.test.mjs\"",
+    "test:play": "node test/all.mjs",
+    "verify": "node --test \"verify/*.test.mjs\""
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "ts-blank-space": "^0.10.1",
-    "typescript": "~6.0"
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.79.0"
   }
 }
