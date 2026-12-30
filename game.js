@@ -22,8 +22,8 @@ const SIDE = { // 断面。大物を抜く手応え
   squeeze: 21, gravity: 300,                                       // くびれの抵抗、重さ
 };
 const ABOVE = { // 上から。奥へ進みながら、小さいものを取る
-  light: 170, pace: 235, stop: 84,                                 // 明かりが届く先、進む速さ（1秒に）、大物のどれだけ手前で止まるか
-  hold: .15, still: 9, spare: 8,                                  // 暗い奥を押して、進むと決まるまでの秒数、そのあいだに動いてよい量、近くに取るものがあれば取るほうにする広さ
+  light: 170, pace: 190, stop: 84, ahead: 74, here: 145,            // 明かりが届く先、進む速さ（1秒に、平均）、大物のどれだけ手前で止まるか、次のもののどれだけ手前で止まるか、もう目の前にあるとみなす深さ
+  peek: 90,                                                        // 大物を抜いたあとに、自動で進む量
   gentle: [25, 90], rough: [520, 950], roughEff: .3,               // 指の速さ（px/秒）。ここまでは弱い／ここから雑、雑なときの効き
   painFrom: 620, pain: 1.7, bare: .1, calmDown: .8, shut: .7,      // 痛がり始める速さ、たまる早さ、何もない壁をこすったとき、引く早さ、ビクッとしてから入れるまでの秒数
   scoop: 6.5, scoopWet: .45, chip: 4.2, fall: 85,                  // かけらがはがれる速さ、ぬれて張りついたときの効き、雑にこすって落ちる早さ、落ちる深さ
@@ -43,10 +43,10 @@ const PLUGS = [
   { tone: 'a', top: 356, reach: 604, belly: [6], z: 1484, a: 2.5, r: 80, w: [46, 52, 58, 63, 65, 66, 66, 66, 65, 62, 58, 52, 43, 31, 16], // いちばんの大物。乾いた所と粘る所がある
     mat: ['dddddgggggggggg', 'ddddddddggggggg'], stick: [[1, -1], [3, -1], [4, -1], [6, -1], [8, -1], [10, -1], [12, -1], [2, 1], [4, 1, 1], [6, 1], [7, 1], [9, 1], [11, 1], [13, 1]] },
 ];
-// 小さいもの [向き, 深さ, 大きさ]。向きは右が0で時計回り。輪に並ぶと歯のように見えるので、片寄せて、大きさも散らす。真上には置かない（指でそこをねらうと、指が暗い奥に乗るため）。16より大きいものは、雑にこすると割れる
+// 小さいもの [向き, 深さ, 大きさ]。向きは右が0で時計回り。輪に並ぶと歯のように見えるので、片寄せて、大きさも散らす。16より大きいものは、雑にこすると割れる
 const FLAKES = [[1.9, 36, 13], [.5, 98, 11], [2.85, 196, 21], [1.2, 262, 10], // 1つ目の大物まで
   [2.2, 652, 12], [.2, 706, 24], [2.75, 762, 10], [1.4, 806, 14], // 2つ目まで
-  [-.35, 1206, 11], [2.6, 1256, 26], [1.1, 1306, 13], [-2.8, 1352, 20], [.4, 1392, 10]]; // 3つ目まで
+  [-.35, 1196, 11], [2.6, 1246, 26], [1.1, 1316, 13], [-2.8, 1360, 20], [.4, 1374, 10]]; // 3つ目まで
 
 // ── 共通 ─────────────────────────────────────────────
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
@@ -514,12 +514,12 @@ const wall = (a, z) => radius(z) * wave(a), axis = z => z <= 0 ? [0, 0] : [18 * 
 
 let items = [], bits, drops, sparks, rings, reds, told, uid = 0, S = 1, OX = 195, OY = 330, Z = 1;
 let tip, cam = { x: 0, y: 0, z: 0 }, eye = { x: 0, y: 0 }, zoom = .8, shake = 0, glow = 0, bright = 0, veil = 0, lamp, fv = 0, eff = 0, tr = 0, pain = 0, clenchT = 9, at = 0, on = null, spillT = 0, dwellT = 0, fresh = 0, touched = false, walked = false;
-let walk = 0, pace = 0, hopT = 0, idle = 9, aimAt = null, bumped = false; // walk: 1 奥へ、-1 手前へ。aimAt: 押した所が暗い奥で、進むか取るかまだ決まっていない
+let walk = 0, trip = null, idle = 9, peekT = 0; // walk: 進んでいる向き（1 奥へ、-1 手前へ、0 止まっている）、trip: いまの移動
 const make = (kind, a, z, r, rand, more) => ({ id: uid++, kind, a, z, r, len: 0, hp: [1, 1], wet: 0, loose: false, where: 'wall', hurt: 0, wob: 0, wobV: 0, fall: 1, z0: z, lift: 0, found: false, spin: rand() * TAU, lump: Array.from({ length: 9 }, () => rand() * 2 - 1), ...more });
 const look = z => { cam.z = z; [cam.x, cam.y] = axis(z); };
 const reset = () => {
-  const r = rnd(97); uid = 0; items = [...FLAKES.map(([a, z, q]) => make('flake', a, z, q, r)), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; aimAt = null; look(0);
-  pain = sore = clench = fv = eff = tr = puff = shake = glow = bright = veil = spillT = dwellT = fresh = walk = pace = hopT = 0; clenchT = 9; zoom = .8; touched = walked = bumped = false; lamp = { x: 0, y: 0, z: -30, k: .5 };
+  const r = rnd(97); uid = 0; items = [...FLAKES.map(([a, z, q]) => make('flake', a, z, q, r)), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; trip = null; look(0);
+  pain = sore = clench = fv = eff = tr = puff = shake = glow = bright = veil = spillT = dwellT = fresh = walk = peekT = 0; clenchT = 9; zoom = .8; touched = walked = false; lamp = { x: 0, y: 0, z: -30, k: .5 };
   tip = { sx: OX + 46 * S, sy: OY + 158 * S, tx: 0, ty: 0, x: 40, y: 150, z: -46, on: false }; tip.tx = tip.lx = tip.sx; tip.ty = tip.ly = tip.sy;
 };
 const tellOnce = (k, s, use = -1) => { if (told[k] && clock - told[k] < 9) return; told[k] = clock; say(s, 3.4); nudge = use; nudgeT = use >= 0 ? 3.4 : 0; };
@@ -580,27 +580,28 @@ const pour = dt => { // 液。かけらはぬれて吸いやすくなる。大�
   const i = contact(6); if (i?.kind === 'big') { meet(i, dt); if (turn) return; } else dwellT = 0; tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; drops.push({ sx: tip.sx, sy: tip.sy, z: cam.z - 58, v: 60 }); }
 };
 
-// 進む。暗い奥を押したまま動かさなければ進み、動かせば取る。1回押しているあいだは、途中で入れ替わらない
-const dark = (x, y) => { const z = cam.z + T.light, [ax, ay] = axis(z), q = at3(ax, ay, z); return Math.hypot(x - q.x, y - q.y) < radius(z) * q.s * .92; }; // 明かりの届かない、暗い奥の中か
-const start = way => { aimAt = null; walk = way; tip.on = false; on = null; hopT = 0; bumped = way > 0 && limit() - cam.z < 2; for (const i of held()) deliver(i, tip.sx, tip.sy); if (bumped) block(); };
-const block = () => { const b = next(); if (b) { say('大物がつかえている。ふれると、横から見る', 3.4); ring(...place(b), 70, .5); buzz(14); snd.grip(); } else if (rest().length) say('奥まで来た。手前に残りがある', 3.4); };
+// 進む。「奥へ」を1回押すと、次に何かが見える所まで進んで、自分で止まる
+const ahead = () => { const far = limit(); if (far - cam.z < 3) return null; const i = rest().filter(i => i.kind === 'flake' && i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; return i && i.z - T.ahead < far ? Math.max(cam.z + 40, i.z - T.ahead) : far; }; // 次に止まる所
+const behind = () => { const i = rest().filter(i => i.kind === 'flake' && i.z < cam.z + 8).sort((a, b) => b.z - a.z)[0]; return i ? Math.max(0, i.z - T.ahead) : null; }; // 手前に残したものの所
+const blocked = () => !!next() && limit() - cam.z < 3, clear = () => !reachable().some(i => i.kind === 'flake' && i.z > cam.z - 40 && i.z < cam.z + T.here + 10);
+const depart = to => { if (to === null || Math.abs(to - cam.z) < 1) return; for (const i of held()) deliver(i, tip.sx, tip.sy); on = null; peekT = 0; walk = Math.sign(to - cam.z); trip = { from: cam.z, to, t: 0, d: calm ? .3 : clamp(Math.abs(to - cam.z) / T.pace, .8, 2.6) }; };
 const stroll = dt => {
-  if (aimAt) { aimAt.t += dt; if (Math.hypot(tip.tx - aimAt.x, tip.ty - aimAt.y) > T.still * S) aimAt = null; else if (aimAt.t > T.hold) { walked = true; start(1); } }
-  const far = limit(), gap = walk > 0 ? far - cam.z : cam.z; if (cam.z > far + 1) look(Math.max(far, cam.z - 400 * dt));
-  if (calm) { if (walk && gap > .5) { hopT -= dt; if (hopT <= 0) { hopT = .3; look(clamp(cam.z + walk * 80, 0, far)); snd.step(); } } pace = 0; }
-  else { pace += (walk * T.pace * clamp(gap / 70 + .12, 0, 1) - pace) * Math.min(1, dt * 7); if (Math.abs(pace) > 1) { const was = Math.floor(cam.z / 62); look(clamp(cam.z + pace * dt, 0, Math.max(far, cam.z))); if (Math.floor(cam.z / 62) !== was) snd.step(); } }
-  if (walk > 0 && !bumped && far - cam.z < 2) { bumped = true; block(); }
-  for (const i of rest()) { const d = i.z - cam.z; if (!i.found && d < T.light) { i.found = true; if (i.kind === 'big' && !told['b' + i.id]) { told['b' + i.id] = 1; snd.found(); } } else if (i.kind === 'big' && i === next() && d < 330 && !told['s' + i.id]) { told['s' + i.id] = 1; if (cam.z > 1 || i.plug) say('奥に、何かいる', 2.4); } }
+  const far = limit(); if (peekT > 0 && (peekT -= dt) <= 0) { const i = rest().filter(i => i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; if (i) depart(Math.min(cam.z + T.peek, i.z - T.light - 20, far)); else if (rest().length) say('奥まで来た。手前に残りがある', 3.4); } // 大物を抜いたあと、空いた先へ少しだけ進んで見せる
+  if (trip) {
+    trip.t = Math.min(1, trip.t + dt / trip.d); const k = trip.t * trip.t * (3 - 2 * trip.t), was = Math.floor(cam.z / 62); look(calm ? trip.t < .5 ? trip.from : trip.to : lerp(trip.from, trip.to, k)); veil = calm ? .85 * (1 - Math.abs(trip.t * 2 - 1)) : 0;
+    if (!calm && Math.floor(cam.z / 62) !== was) snd.step(); if (trip.t >= 1) { const fwd = walk > 0; trip = null; walk = veil = 0; if (fwd && blocked()) { ring(...place(next()), 70, .5); buzz(14); snd.grip(); say('大物が道をふさいでいる。ふれて抜く', 3.4); } }
+  }
+  for (const i of rest()) { const d = i.z - cam.z; if (!i.found && d < T.light && d > -90) { i.found = true; if (i.kind === 'big' && !told['b' + i.id]) { told['b' + i.id] = 1; snd.found(); } } else if (i.kind === 'big' && i === next() && d < 330 && !told['s' + i.id]) { told['s' + i.id] = 1; if (cam.z > 1) say('奥に、何かいる', 2.4); } }
 };
 
 const step = dt => {
   clenchT += dt; fresh -= dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.k -= dt * .16) > 0);
   const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt / S : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9);
-  if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = pace = 0; aimAt = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = .86; bits = []; sparks = []; rings = []; } }
+  if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = 0; trip = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = .86; bits = []; sparks = []; rings = []; } }
   idle = tip.on ? 0 : idle + dt; if (walk || idle > .6 && !turn) { const k = Math.min(1, dt * (walk ? 10 : 5)); tip.sx += (OX + 96 * S - tip.sx) * k; tip.sy += (OY + 150 * S - tip.sy) * k; } // 進むあいだと、手を離したあとは、道具を手前に引いておく
   else if (tool === 1 && clenchT < T.shut && tip.on) { const a = Math.atan2(tip.ty - OY, tip.tx - OX), r = Math.max(rimR() * 1.05, Math.hypot(tip.tx - OX, tip.ty - OY)), k = Math.min(1, dt * 30); tip.sx += (OX + Math.cos(a) * r - tip.sx) * k; tip.sy += (OY + Math.sin(a) * r - tip.sy) * k; } else { const k = Math.min(1, dt * 48); tip.sx += (tip.tx - tip.sx) * k; tip.sy += (tip.ty - tip.sy) * k; }
-  let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool === 1) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on && !aimAt) pour(dt); if (tool === 2 && !aimAt) suck(dt); } }
-  if (!hurting) pain = Math.max(0, pain - dt * T.calmDown); snd.loop('slide', 0); snd.loop('suck', tool === 2 && tip.on && !aimAt && phase === 'play' && !turn ? .16 : 0, 380);
+  let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool === 1) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on) pour(dt); if (tool === 2) suck(dt); } }
+  if (!hurting) pain = Math.max(0, pain - dt * T.calmDown); snd.loop('slide', 0); snd.loop('suck', tool === 2 && tip.on && !walk && phase === 'play' && !turn ? .16 : 0, 380);
   for (const i of items) { i.wobV += (-i.wob * 700 - i.wobV * 11) * dt; i.wob += i.wobV * dt; i.fall = Math.min(1, i.fall + dt * 2.6); if (i.pop !== undefined) i.pop = Math.min(1, i.pop + dt * 5); if (i.kind === 'flake') i.lift += ((i.loose ? 1 : 1 - i.hp[0]) - i.lift) * Math.min(1, dt * 12); }
   for (const d of drops) { d.v += 900 * dt; d.z += d.v * dt; const z = wallAt(d.sx, d.sy), hit = z < 0 ? null : reachable().filter(i => { const q = seen(i); return Math.hypot(d.sx - q.x, d.sy - q.y) < q.r + 12 * S; }).sort((a, b) => a.z - b.z)[0], land = z < 0 ? cam.z : hit ? hit.z - 10 : Math.min(z, cam.z + 330);
     if (d.z >= land) { d.dead = 1; const p = back(d.sx, d.sy, land); snd.drop(); ring(...p, land, 22, .4, '150,232,255'); spark(...p, land, 3, 45, '#a9ecff'); if (hit?.kind === 'flake') { hit.wet = Math.min(1, hit.wet + T.drop); hit.wobV += 4; } } }
@@ -609,7 +610,7 @@ const step = dt => {
   bits = bits.filter(b => b.t < 2.4);
   for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .95; s.vy *= .95; } sparks = sparks.filter(s => s.t < s.d); for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.d);
   shake *= Math.exp(-dt * 9); glow *= Math.exp(-dt * 1.3); bright += ((phase === 'end' ? 1 : 0) - bright) * Math.min(1, dt * 2.4);
-  const k = calm || turn || walk || aimAt ? 0 : tip.on ? .24 : 0; eye.x += (clamp((tip.sx - OX) / S * k, -30, 30) - eye.x) * Math.min(1, dt * 3.5); eye.y += (clamp((tip.sy - OY) / S * k, -30, 30) - eye.y) * Math.min(1, dt * 3.5); // のぞく目。道具の側へ少し傾く
+  const k = calm || turn || walk ? 0 : tip.on ? .24 : 0; eye.x += (clamp((tip.sx - OX) / S * k, -30, 30) - eye.x) * Math.min(1, dt * 3.5); eye.y += (clamp((tip.sy - OY) / S * k, -30, 30) - eye.y) * Math.min(1, dt * 3.5); // のぞく目。道具の側へ少し傾く
   if (!turn) { const want = phase === 'end' ? cam.z ? 1.2 : .86 : lerp(held().length ? 1.06 : 1.12, held().length ? 1.16 : 1.24, smooth(0, 120, cam.z)); zoom += (want - zoom) * Math.min(1, dt * 2.2); }
   const o = outside() || wallAt(tip.sx, tip.sy) < 0, z = !tip.on || o || clenchT < T.shut ? -46 : tool === 0 ? -66 : held().length ? -30 : on ? on.z - cam.z - 8 : Math.min(wallAt(tip.sx, tip.sy) - cam.z, 240) - 4; tip.d = (tip.d ?? -46) + (z - (tip.d ?? -46)) * Math.min(1, dt * 18); tip.z = cam.z + tip.d; [tip.x, tip.y] = back(tip.sx, tip.sy, tip.z);
   const inn = tip.on && !o, ld = inn ? Math.max(-10, tip.d - 26) : walk > 0 ? 30 : -30, [ax, ay] = axis(Math.max(0, cam.z + ld)), lk = Math.min(1, dt * 9); lamp.x += (lerp(ax, tip.x, inn ? .78 : 0) - lamp.x) * lk; lamp.y += (lerp(ay, tip.y, inn ? .78 : 0) - lamp.y) * lk; lamp.d = (lamp.d ?? -30) + (ld - (lamp.d ?? -30)) * lk; lamp.z = cam.z + lamp.d; lamp.k += ((phase === 'end' ? .25 : inn ? 1 : .5) - lamp.k) * lk; // 道具の先の明かり
@@ -730,11 +731,13 @@ const drawTool = () => { // 柄は手元（右下）へ向かって太くなる�
     if (tip.on) for (let i = 0; i < 3; i++) { const u = (clock * 1.8 + i / 3) % 1; g.beginPath(); g.arc(x, y, r + (1 - u) * 22 * S, 0, TAU); stroke(2, `rgba(214,255,248,${u * .7})`); }
   }
 };
-const drawGuide = () => { // さわる所と、進む所を、1つだけ見せる
-  if (phase !== 'play' || tip.on || walk) return; const near = reachable(), f = tool === 1 && !touched ? near.find(i => i.kind === 'flake') : null, b = near.find(i => i.kind === 'big'); g.lineCap = 'round';
+const drawGuide = () => { // さわる所を、1つだけ見せる
+  if (phase !== 'play' || tip.on || walk || turn) return; const f = tool === 1 && !touched ? reachable().find(i => i.kind === 'flake') : null, b = blocked() ? next() : null; g.lineCap = 'round';
   if (f) { const q = seen(f), a = Math.atan2(q.y - OY, q.x - OX), t = (clock * .55) % 1, d = 74 * S * smooth(.15, .8, t), x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d, al = Math.sin(Math.min(1, t * 1.15) * Math.PI); g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(x, y); stroke(4 * S, `rgba(255,252,236,${al * .7})`); g.beginPath(); g.arc(x, y, 13 * S, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4 * S, `rgba(255,252,236,${al})`); }
-  else if (b) { const q = seen(b), t = (clock * .8) % 1; g.beginPath(); g.arc(q.x, q.y, (12 + t * 26) * S, 0, TAU); stroke(4 * (1 - t) * S, `rgba(255,252,236,${1 - t})`); }
-  else if (limit() - cam.z > 4 && (!walked || !near.length)) { const z = cam.z + T.light + 30, q = at3(...axis(z), z), t = (clock * .7) % 1; for (const o of [0, .5]) { const u = (t + o) % 1, r = lerp(44, 13, u) * S, al = Math.sin(u * Math.PI) * .75; g.beginPath(); g.arc(q.x, q.y, r, 0, TAU); stroke(3 * S, `rgba(255,236,204,${al})`); } text('奥へ', q.x, q.y + 1, 14 * S, 'rgba(255,240,214,.95)', 'center'); }
+  else if (b) { // 大物が道をふさいでいるときは、指でふれる絵を出す
+    const q = seen(b), t = calm ? .5 : (clock * .75) % 1, press = smooth(.15, .4, t) * (1 - smooth(.6, .85, t)), k = clamp((t - .35) / .5, 0, 1); g.beginPath(); g.arc(q.x, q.y, (8 + k * 34) * S, 0, TAU); stroke(5 * (1 - k) * S, `rgba(255,252,236,${1 - k})`);
+    g.save(); g.translate(q.x + (1 - press) * 10 * S, q.y + (1 - press) * 14 * S); g.rotate(-.42); g.scale(S, S); g.lineJoin = 'round'; const hand = () => { g.beginPath(); g.moveTo(-9, 9); g.arc(0, 9, 9, Math.PI, 0); g.lineTo(9, 34); g.quadraticCurveTo(30, 34, 31, 50); g.lineTo(28, 78); g.lineTo(-10, 78); g.quadraticCurveTo(-26, 60, -27, 46); g.quadraticCurveTo(-22, 38, -9, 48); g.closePath(); }; hand(); stroke(6, 'rgba(88,48,46,.85)'); g.fillStyle = '#fffaf0'; g.fill(); g.restore();
+  }
 };
 const drawFx = () => {
   for (const b of bits) { if (b.z < cam.z - 300) continue; const q = at3(b.x, b.y, b.z), r = b.r * q.s; g.beginPath(); g.arc(q.x, q.y, r, 0, TAU); g.globalAlpha = clamp((2.4 - b.t) * 1.2, 0, 1) * (1 - smooth(180, 380, b.z - cam.z)); g.fillStyle = mix(b.k > .5 ? '#f3d592' : '#dcaa58', DUSK, clamp((b.z - cam.z - 60) / 420, 0, .6)); g.fill(); g.globalAlpha = 1; }
@@ -751,16 +754,14 @@ const draw = (quiet = false) => {
 };
 let acc = 0;
 return {
-  reset, fit, draw, seen, sprite, rest, held, bigs, next, limit, near, reachable, dark, END,
+  reset, fit, draw, seen, sprite, rest, held, bigs, next, limit, near, reachable, ahead, behind, blocked, clear, END,
   run(dt) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; Z = S * zoom; step(1 / 120); if (turn && !turn.t) { acc = 0; break; } } },
   aim(x, y) { tip.tx = x; tip.ty = y; },
-  press(x, y) { // x, y: 指そのものの場所。道具の先が何かに近ければ取る、指が暗い奥なら進むかもしれない
-    walk = 0; tip.on = true; tip.dt = 0; fv = 0; fresh = .1; dwellT = 0; const mine = contact(T.spare, tip.tx, tip.ty); aimAt = !mine && dark(x, y) ? { x: tip.tx, y: tip.ty, t: 0 } : null; if (!aimAt) { tip.sx = tip.lx = tip.tx; tip.sy = tip.ly = tip.ty; } else { tip.lx = tip.tx; tip.ly = tip.ty; }
-  }, up: 62,
-  lift() { if (walk || idle > .6) { tip.tx = tip.sx; tip.ty = tip.sy; } walk = 0; aimAt = null; tip.on = false; on = null; for (const i of held()) if (outside()) deliver(i, tip.sx, tip.sy); }, swap() { this.lift(); for (const i of held()) sink(i, 0); }, // 耳かきに乗ったものは、指を離しても落ちない
-  walk(way) { if (phase !== 'play' || turn) return; if (way) start(way); else { walk = 0; tip.tx = tip.sx; tip.ty = tip.sy; } }, nudge(d) { if (phase === 'play' && !turn && !tip.on) look(clamp(cam.z + d, 0, Math.max(cam.z, limit()))); },
-  update(i, gone) { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; if (gone) { i.where = 'gone'; glow = 1; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
-  get walking() { return walk; }, get cam() { return cam; }, get tip() { return tip; }, get items() { return items; }, get zoom() { return zoom; }, get S() { return S; }, get O() { return [OX, OY]; }, get rim() { return rimR(); }, get fv() { return fv; }, get pain() { return pain; }, get lamp() { return lamp; }, at3, axis, wall, radius, outside, wallAt, T,
+  press() { tip.on = true; tip.dt = 0; fv = 0; fresh = .1; dwellT = 0; tip.sx = tip.lx = tip.tx; tip.sy = tip.ly = tip.ty; }, up: 62,
+  lift() { if (walk || idle > .6) { tip.tx = tip.sx; tip.ty = tip.sy; } tip.on = false; on = null; for (const i of held()) if (outside()) deliver(i, tip.sx, tip.sy); }, swap() { this.lift(); for (const i of held()) sink(i, 0); }, // 耳かきに乗ったものは、指を離しても落ちない
+  go(way) { if (phase === 'play' && !turn && !walk) { walked = true; depart(way > 0 ? ahead() : behind() ?? Math.max(0, cam.z - 220)); } }, // 「奥へ」「手前へ」
+  update(i, gone) { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; if (gone) { i.where = 'gone'; glow = 1; peekT = .45; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
+  get walking() { return walk; }, get peeking() { return peekT > 0; }, get cam() { return cam; }, get tip() { return tip; }, get items() { return items; }, get zoom() { return zoom; }, get S() { return S; }, get O() { return [OX, OY]; }, get rim() { return rimR(); }, get fv() { return fv; }, get pain() { return pain; }, get lamp() { return lamp; }, at3, axis, wall, radius, outside, wallAt, T,
 };
 })();
 
@@ -780,7 +781,7 @@ const LONG = .62; // 大物を並べるときの縮め方
 const span = i => i.kind === 'big' ? i.len * LONG + 6 : i.r * 2.3, tall = i => i.kind === 'big' ? i.r * 2.2 * LONG : i.r * 2.3;
 const piece = (i, k) => { if (i.kind === 'big') { g.save(); g.scale(k * LONG, k * LONG); side.drawLaid(i); g.restore(); } else above.sprite(i, i.r * k); }; // 取れたもの1つを、まん中を原点にして描く。大物は横に寝かせる
 let ui = [];
-const HELP = { above: ['小さいものをぬらす。暗い奥を押すと進む', '小さいものは外へ出す。暗い奥を押すと進む', '小さいものを吸う。暗い奥を押すと進む'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'] }, NAMES = ['液', '耳かき', '吸引'];
+const HELP = { above: ['小さいものにたらすと、やわらかくなる', '小さいものは、こすって外へ出す', '小さいものは、ふれて吸い取る'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'] }, NAMES = ['液', '耳かき', '吸引'];
 const sheet = () => ({ x: 12, y: 54, s: 92 * U }); // ティッシュの場所
 const small = i => i.kind === 'big' ? .19 : Math.min(8, i.r * .42) / i.r; // ティッシュの上での縮め方
 const slot = i => { const { x, y, s } = sheet(), n = i.slot; return i.kind === 'big' ? { x: x + s * (.27 + (n % 2) * .46), y: y + s * (.5 + Math.floor(n / 2) % 3 * .18) } : { x: x + s * (.13 + (n % 5) * .185) + ((n * 7) % 3 - 1) * 1.5, y: y + s * (.13 + Math.floor(n % 15 / 5) * .15) + ((n * 5) % 3 - 1) * 1.5 }; }; // 大物は下の段に寝かせる
@@ -796,6 +797,12 @@ const drawDepth = (x, y, h) => { // どこまで来たか。上が耳の口、�
   for (const i of above.items) if (i.where === 'wall' && i.found) { g.beginPath(); g.arc(x, at(i.z), i.kind === 'big' ? 5.5 : 2.6, 0, TAU); g.fillStyle = '#ffd27a'; g.fill(); }
   g.beginPath(); g.moveTo(x + 9, here); g.lineTo(x + 18, here - 6); g.lineTo(x + 18, here + 6); g.closePath(); g.lineJoin = 'round'; stroke(3, 'rgba(34,20,30,.6)'); g.fillStyle = '#fff3df'; g.fill();
 };
+const chevron = (x, y, r, way, c, w) => { g.beginPath(); g.moveTo(x - r, y + way * r * .5); g.lineTo(x, y - way * r * .5); g.lineTo(x + r, y + way * r * .5); g.lineCap = g.lineJoin = 'round'; stroke(w, c); };
+const drawMove = (x0, y0, bw) => { // 進むボタン。その場が片づくと、「奥へ」が光る。横長の画面では、穴の右に置く
+  const h = 50 * U, y = y0 - h - 12 * U, wn = 100 * U, wf = 158 * U, gap = 10 * U, x = W > bw * 1.6 ? W / 2 + 205 * above.S : x0 + (bw - wn - gap - wf) / 2, far = above.ahead() !== null, left = above.behind() !== null, moving = above.walking;
+  if (above.cam.z > 3) { const on = moving < 0, hot = left && !far && !above.blocked(), k = hot && !calm ? .5 + .5 * Math.sin(clock * 5) : 0; g.globalAlpha = (left || on ? 1 : .62) * (moving > 0 ? .4 : 1); round(x, y + 4 * U, wn, h - 8 * U, 21 * U); g.fillStyle = on || hot ? '#ffb23e' : 'rgba(6,40,50,.82)'; g.fill(); stroke(2 + k * 2, hot ? '#fff3df' : 'rgba(255,243,223,.75)'); const c = on || hot ? '#3a1d12' : '#fff3df'; chevron(x + 22 * U, y + h / 2, 7 * U, -1, c, 3.4 * U); text('手前へ', x + 63 * U, y + h / 2 + 1, 15 * U, c, 'center', FONT, 900); g.globalAlpha = 1; if (!moving) ui.push({ id: 'near', x: x - 2, y: y - 4, w: wn + 4, h: h + 10 }); }
+  if (far || moving > 0) { const X = x + wn + gap, hot = above.clear() && !moving, k = hot && !calm ? .5 + .5 * Math.sin(clock * 5) : 0; if (hot) { round(X - 5 - k * 5, y - 5 - k * 5, wf + 10 + k * 10, h + 10 + k * 10, 30 * U); g.fillStyle = `rgba(255,206,120,${.25 + k * .35})`; g.fill(); } round(X, y, wf, h, 25 * U); g.fillStyle = hot || moving > 0 ? '#ffb23e' : 'rgba(6,40,50,.86)'; g.fill(); stroke(3, '#fff3df'); const c = hot || moving > 0 ? '#3a1d12' : '#fff3df', u = calm ? 0 : hot || moving > 0 ? (clock * (moving ? 2.4 : 1.1)) % 1 : 0; for (const o of [0, 1]) { g.globalAlpha = hot || moving ? calm ? 1 : .5 + .5 * Math.max(0, Math.sin((u + o * .3) * TAU)) : 1; chevron(X + 36 * U, y + h / 2 + (o ? -7 : 5) * U, 9 * U, 1, c, 4 * U); } g.globalAlpha = 1; text('奥へ', X + 95 * U, y + h / 2 + 1, 20 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'far', x: X - 4, y: y - 6, w: wf + 8, h: h + 14 }); }
+};
 const drawUI = () => {
   ui = []; const hh = 104 * U, y0 = H - hh, bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode === 'side' && !turn;
   g.font = `400 ${17 * Math.min(1.1, U)}px ${BIG}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText('ミミホリ', 16, 31); text('ミミホリ', 16, 31, 17 * Math.min(1.1, U), '#fff3df', 'left', BIG, 400);
@@ -804,12 +811,12 @@ const drawUI = () => {
   btn(W - 84, 'again', (x, y) => { g.beginPath(); g.arc(x, y, 8, -1, 3.9); g.stroke(); g.beginPath(); g.moveTo(x + 4.5, y - 13); g.lineTo(x + 5, y - 6.5); g.lineTo(x - 2, y - 6); g.stroke(); });
   if (e < 1) { g.globalAlpha = 1 - e; const t = sheet(); tissue(t.x, t.y, t.s, t.s); tray.forEach((i, n) => { const q = slot(i); g.save(); g.translate(q.x, q.y); g.rotate(i.kind === 'big' ? 0 : (n * 2.4) % 1 - .5); piece(i, small(i) * U); g.restore(); });
     if (phase === 'play') { const y = t.y + t.s + 7; round(t.x, y, t.s, 24, 12); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); text(`あと ${above.rest().length + above.held().length}`, t.x + t.s / 2, y + 13, 14, '#ffd27a', 'center');
-      if (cross) { const by = y + 34; round(t.x, by, t.s, 34, 17); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); stroke(2, 'rgba(255,243,223,.8)'); g.beginPath(); g.moveTo(t.x + 22, by + 9); g.lineTo(t.x + 14, by + 17); g.lineTo(t.x + 22, by + 25); g.lineCap = 'round'; stroke(2.6, '#fff3df'); text('上から', t.x + t.s / 2 + 9, by + 18, 14, '#fff3df', 'center'); ui.push({ id: 'back', x: t.x - 4, y: by - 6, w: t.s + 8, h: 46 }); } drawDepth(t.x + 14, y + 78, Math.min(118 * U, y0 - y - 92)); } g.globalAlpha = 1; }
-  if (phase === 'play' && mode === 'above' && !turn && above.cam.z > 3) { const w = 98 * U, h = 38 * U, x = x0 + 10, y = y0 - h - 12 * U, on = above.walking < 0; round(x, y, w, h, h / 2); g.fillStyle = on ? '#fff0d4' : 'rgba(6,40,50,.78)'; g.fill(); stroke(2, 'rgba(255,243,223,.8)'); const c = on ? '#3a1d12' : '#fff3df'; g.beginPath(); g.moveTo(x + 14 * U, y + h * .4); g.lineTo(x + 21 * U, y + h * .62); g.lineTo(x + 28 * U, y + h * .4); g.lineCap = 'round'; stroke(2.8, c); text('手前へ', x + 62 * U, y + h / 2 + 1, 14.5 * U, c, 'center'); ui.push({ id: 'near', x: x - 6, y: y - 6, w: w + 12, h: h + 12 }); }
+      if (cross) { const by = y + 34; round(t.x, by, t.s, 34, 17); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); stroke(2, 'rgba(255,243,223,.8)'); g.beginPath(); g.moveTo(t.x + 22, by + 9); g.lineTo(t.x + 14, by + 17); g.lineTo(t.x + 22, by + 25); g.lineCap = 'round'; stroke(2.6, '#fff3df'); text('上から', t.x + t.s / 2 + 9, by + 18, 14, '#fff3df', 'center'); ui.push({ id: 'back', x: t.x - 4, y: by - 6, w: t.s + 8, h: 46 }); } drawDepth(t.x + 14, y + 78, Math.min(118 * U, y0 - y - 92 - 46 * U)); } g.globalAlpha = 1; }
+  if (phase === 'play' && mode === 'above' && !turn) drawMove(x0, y0, bw);
   for (const f of fly) { const k = smooth(0, 1, f.t), q = slot(f.i), big = f.i.kind === 'big', s = lerp(big ? side.S / LONG : 1.25 * above.S, small(f.i) * U, k); g.save(); g.translate(lerp(f.x, q.x, k), lerp(f.y, q.y, k) - Math.sin(k * Math.PI) * 46); g.rotate(big ? (1 - k) * TAU / 4 : k * 5); piece(f.i, s * (1 + Math.sin(k * Math.PI) * .2)); g.restore(); }
   // 道具の台
   g.save(); g.translate(0, e * (hh + 60)); g.fillStyle = '#0a333d'; g.fillRect(0, y0, W, hh + 80); g.fillStyle = '#1b6a70'; g.fillRect(0, y0, W, 3);
-  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[turn?.dir > 0 ? 'side' : mode][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
+  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : mode === 'above' && !turn && phase === 'play' && above.ahead() !== null && above.clear() ? '「奥へ」を押すと、先へ進む' : mode === 'above' && !turn && phase === 'play' && !above.walking && above.ahead() === null && !above.blocked() && above.clear() ? '「手前へ」を押すと、残したものへ戻る' : HELP[turn?.dir > 0 ? 'side' : mode][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
   NAMES.forEach((name, i) => { const x = x0 + m + i * (pw + m), on = tool === i, tip = nudgeT > 0 && nudge === i && !on; round(x, py + (on ? 0 : 3), pw, ph - (on ? 0 : 3), 16 * U); g.fillStyle = on ? '#fff0d4' : '#15525b'; g.fill(); if (on) { stroke(3, '#ffb23e'); g.beginPath(); g.arc(x + 27 * U, py + ph / 2, 23 * U, 0, TAU); g.fillStyle = '#0f454e'; g.fill(); } else if (tip) stroke(2 + 3 * Math.abs(Math.sin(clock * 5)), '#ffd27a'); icon(i, x + 27 * U, py + ph / 2, .82 * U);
     text(name, x + (pw + 52 * U) / 2, py + ph / 2 + 1, 15.5 * U, on ? '#3a1d12' : '#e2f5f2', 'center', FONT, 900); if (phase === 'play') ui.push({ id: i, x, y: py - 4, w: pw, h: ph + 12 }); });
   g.restore(); if (e > 0) result(e);
@@ -841,25 +848,24 @@ const frame = t => {
 // ── 入力（指は道具の少し下を持つ） ─────────────────────────
 const fit = () => { W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; DPR = Math.min(2, devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; U = clamp(Math.min(W / 390, H / 760), .86, 1.25); above.fit(); side.fit(); };
 const goBack = () => { if (mode !== 'side' || turn) return; side.lift(); if (turn) return; const i = above.items.find(i => i.sec && i.where === 'wall' && i.sec.node === side.node); if (i) leave(i, false); };
-const choose = id => { if (id === 'sound') snd.toggle(); else if (id === 'again') { reset(); snd.pick(); } else if (id === 'back') goBack(); else if (id === 'near') { if (mode === 'above' && !turn && phase === 'play') above.walk(-1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; tool = id; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
+const choose = id => { if (id === 'sound') snd.toggle(); else if (id === 'again') { reset(); snd.pick(); } else if (id === 'back') goBack(); else if (id === 'near' || id === 'far') { if (mode === 'above') above.go(id === 'far' ? 1 : -1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; tool = id; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
 const where = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 cv.addEventListener('pointerdown', e => {
-  snd.start(); if (finger) return; const [x, y] = where(e), b = ui.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (b) { choose(b.id); if (b.id === 'near') holding = e.pointerId; return; }
+  snd.start(); if (finger) return; const [x, y] = where(e), b = ui.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (b) { choose(b.id); return; }
   if (phase !== 'play' || turn || y > H - 104 * U) return; try { cv.setPointerCapture(e.pointerId); } catch {}
-  finger = { id: e.pointerId, x, y, mouse: e.pointerType === 'mouse', up: e.pointerType === 'mouse' ? 0 : now().up }; now().aim(x, y - finger.up); now().press(x, y);
+  finger = { id: e.pointerId, x, y, mouse: e.pointerType === 'mouse', up: e.pointerType === 'mouse' ? 0 : now().up }; now().aim(x, y - finger.up); now().press();
 });
 cv.addEventListener('pointermove', e => { if (finger?.id === e.pointerId) [finger.x, finger.y] = where(e); });
-let holding = null; // 「手前へ」を押している指
-const release = e => { snd.start(); if (holding === e.pointerId) { holding = null; above.walk(0); } if (finger?.id !== e.pointerId) return; const live = !finger.dead; finger = null; if (live) now().lift(); };
+const release = e => { snd.start(); if (finger?.id !== e.pointerId) return; const live = !finger.dead; finger = null; if (live) now().lift(); };
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => { const k = { 1: 0, 2: 1, 3: 2, r: 'again', m: 'sound', escape: 'back' }[e.key.toLowerCase()]; if (k !== undefined && !e.metaKey && !e.ctrlKey) { snd.start(); choose(k); } });
-const WAY = { arrowdown: 1, arrowup: -1, w: 1, s: -1 }; // キーでは、下（Wキー）で奥へ、上（Sキー）で手前へ
-addEventListener('keydown', e => { const k = WAY[e.key.toLowerCase()]; if (!k || mode !== 'above' || turn || finger) return; e.preventDefault?.(); if (above.walking !== k) above.walk(k); }); addEventListener('keyup', e => { if (WAY[e.key.toLowerCase()]) above.walk(0); });
-cv.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'above') above.nudge(clamp(e.deltaY, -60, 60)); }, { passive: false });
+const WAY = { arrowdown: 'far', arrowup: 'near', w: 'far', s: 'near' }; // キーでは、下（Wキー）で奥へ、上（Sキー）で手前へ。ホイールでも進む
+addEventListener('keydown', e => { const k = WAY[e.key.toLowerCase()]; if (!k || e.repeat || finger || e.metaKey || e.ctrlKey) return; e.preventDefault?.(); choose(k); });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!finger && Math.abs(e.deltaY) > 8) choose(e.deltaY > 0 ? 'far' : 'near'); }, { passive: false });
 addEventListener('resize', fit); document.addEventListener('visibilitychange', () => { last = performance.now(); });
 document.fonts?.load?.('400 20px "Mochiy Pop One"', 'ミミホリビクッ大物3つ、まるごとぜんぶ取れた').catch(() => {});
-document.fonts?.load?.('700 16px "Zen Maru Gothic"', Object.values(HELP).flat().join('') + 'あと上から手前へ何かいるつかえて来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引もう一回いちばん長いのは0123456789mm').catch(() => {});
+document.fonts?.load?.('700 16px "Zen Maru Gothic"', Object.values(HELP).flat().join('') + 'あと上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引もう一回いちばん長いのは0123456789mm').catch(() => {});
 fit(); reset(); if (globalThis.__earTest) globalThis.__earTest({ get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, PLUGS, enter });
 requestAnimationFrame(t => { last = t; frame(t); });
 }

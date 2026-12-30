@@ -5,5 +5,5 @@ for (let i = 0; i < count; i++) {
   const kind = names[i % names.length], o = { ...kinds[kind](), wait: R() * .4 }, mouse = R() < .3, size = [[390, 740], [320, 568], [820, 1180], [1280, 720]][R() * 4 | 0], r = play(o, { seed: s0 * 1000 + i, max: 500, mouse, size }); (by[kind] ??= []).push(r); if (!r.終わり || r.残り) { bad++; console.log('詰まり', kind, s0 * 1000 + i, size.join('x'), mouse, JSON.stringify(o), JSON.stringify(r)); }
 }
 const mid = a => a.sort((x, y) => x - y)[a.length >> 1], sum = (a, k) => a.reduce((t, r) => t + r[k], 0);
-for (const [k, a] of Object.entries(by)) console.log(k, `${a.length}回`, '秒の中央値', mid(a.map(r => r.秒)), '最長', Math.max(...a.map(r => r.秒)), '大物のかけら', mid(a.map(r => r.大物のかけら)), 'ビクッ', mid(a.map(r => r.ビクッ)), `取るつもりで進んだ ${sum(a, '取るつもりで進んだ')}/${sum(a, '取る回数')}`, `進むつもりで取った ${sum(a, '進むつもりで取った')}/${sum(a, '進む回数')}`);
+for (const [k, a] of Object.entries(by)) console.log(k, `${a.length}回`, '秒の中央値', mid(a.map(r => r.秒)), '最長', Math.max(...a.map(r => r.秒)), '大物のかけら', mid(a.map(r => r.大物のかけら)), 'ビクッ', mid(a.map(r => r.ビクッ)), `取るつもりで進んだ ${sum(a, '取るつもりで進んだ')}/${sum(a, '取る回数')}`, `進むつもりで取った ${sum(a, '進むつもりで取った')}/${sum(a, '進む回数')}`, '押しても進まない', sum(a, '押しても進まない'));
 console.log('詰まり', bad);
