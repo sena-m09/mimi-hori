@@ -11,13 +11,13 @@ test('レベルと強化: 調べた決まりが、本物の game.js のボタン
   const n = Math.max(1, availableParallelism()), run = promisify(execFile), file = new URL('same.mjs', import.meta.url).pathname;
   const out = await Promise.all(Array.from({ length: n }, (_, i) => run(process.execPath, [file, i, n]).then(r => r.stdout, e => assert.fail(e.stdout || e.message)))); t.diagnostic(`比べた手 ${out.reduce((a, s) => a + +/比べた手 (\d+)/.exec(s)[1], 0)}`);
 });
-for (const [i, L] of play.LEVELS.entries()) for (const [name, more] of [['', 1], ['（液を増やす強化あり）', 1.4]]) test(`レベル${i + 1}${name}: 液は0滴より減らず、満タンをこえず、どこからでも取り終えられる`, t => {
+for (const [i, L] of play.LEVELS.entries()) for (const [name, more] of [['', 1], ['（液を増やす強化あり）', 1.25]]) test(`レベル${i + 1}${name}: 液は0滴より減らず、満タンをこえず、どこからでも取り終えられる`, t => {
   const r = explore(play.checks(play.model(L, { more }))); clean(r); t.diagnostic(`状態 ${r.states.length}、手 ${r.edges}`);
 });
 test('液: 本物の量、ものの数、薄いものへの出入りが、調べた決まりと同じ（見本だけ）', () => { // 全部の状態ではなく、いくつかの場面だけを本物で見る
   const b = boot({ blind: true, src }), G = b.G, wait = () => { for (let k = 0; k < 120 && G.turn; k++) b.tick(); }, pour = () => { const t = G.tank, x = b.W / 2, y = 300; b.draw = true; b.tick(); b.tool(0); b.ev('pointerdown', x, y); for (let k = 0; k < 60 && G.tank === t && t; k++) b.tick(); b.ev('pointerup', x, y); b.tick(3); return t - G.tank; };
-  for (const [i, L] of play.LEVELS.entries()) for (const more of [1, 1.4]) {
-    G.path = { done: 6, owed: 0, gear: more > 1 ? ['tank'] : [] }; G.reset(undefined, i + 1); assert.equal(G.packing, !!L.bag); G.bag = []; const M = play.model(L, { more }), items = G.above.items, sheets = items.filter(q => q.kind === 'sheet');
+  for (const [i, L] of play.LEVELS.entries()) for (const more of [1, 1.25]) {
+    G.path = { done: 6, owed: 0, gear: more > 1 ? ['foam'] : [] }; G.reset(undefined, i + 1); assert.equal(G.packing, !!L.bag); G.bag = []; const M = play.model(L, { more }), items = G.above.items, sheets = items.filter(q => q.kind === 'sheet');
     assert.equal(G.tank, M.full); assert.equal(items.filter(q => q.kind === 'big').length, L.bigs); assert.equal(sheets.length, L.sheets); assert.equal(sheets.some(q => q.cap), !!L.cap);
     for (const q of sheets) { G.enter(q); wait(); assert.equal(G.mode, 'film'); const t = G.tank; if (M.film) assert.equal(t, M.film); let used = pour(); used += pour(); assert.ok(used >= 2); b.key('Escape'); wait(); assert.equal(G.mode, 'above'); assert.equal(G.tank, M.film ? M.full : t - used); G.enter(q); wait(); assert.equal(G.tank, t - used); b.key('Escape'); wait(); }
     const big = items.find(q => q.kind === 'big'); G.enter(big); wait(); assert.equal(G.mode, 'side'); for (let k = 0; k < 400 && G.tank; k++) pour(); assert.equal(G.tank, 0); assert.equal(pour(), 0); assert.equal(G.tank, 0);

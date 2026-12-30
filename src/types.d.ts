@@ -12,7 +12,7 @@ type Knob = [i: number, side: number, off: number, r: number]; // 何番目、�
 type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左右（-1 左、1 右）、頑固なら1
 
 interface Twin { side: number; top: number; t: number[]; teeth: number[]; skin: [i: number, strong: number][] } // かみ合った2つの片方。t: 節ごとの厚み、teeth: こぶのある節、skin: 壁とのくっつき
-interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; gone: boolean } // 断面で動く1つ。割れると2つに分かれる
+interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number; foam?: number }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; gone: boolean } // 断面で動く1つ。割れると2つに分かれる
 interface Plug {
   twins?: Twin[]; chain?: number; // chain: 糸でつながったつぶの数
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
@@ -40,6 +40,7 @@ interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; humps: 
 
 // ── 上から ────────────────────────────────────────
 interface ItemBase {
+  foam?: number; // 泡がついている残りの秒数
   id: number; a: number; z: number; r: number; len: number; hp: number[]; wet: number; loose: boolean; where: 'wall' | 'spoon' | 'gone'; hurt: number; wob: number; wobV: number;
   fall: number; z0: number; lift: number; found: boolean; spin: number; lump: number[]; pop?: number; slot?: number;
 }

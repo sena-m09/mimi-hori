@@ -29,16 +29,16 @@ test('強化: 倍率を書いた数字は、どれも本当にある', () => {
   const { G } = start(); G.enter(G.above.items.find(i => i.kind === 'big')); const has = { side: G.side.T, above: G.above.T, sheet: G.film.T };
   for (const q of [...G.GEARS, ...G.ITEMS]) for (const [key, of] of Object.entries(has)) for (const k of Object.keys(q[key] ?? {})) assert.ok(k in of, `${q.id} の ${key}.${k}`);
 });
-test('液の量: レベルごとの量と、大きいスポイトの1.4倍', () => {
+test('液の量: レベルごとの量と、泡の液の1.25倍', () => {
   const { G } = start(), tanks = gear => [1, 2, 3, 4, 5, 6].map(n => { G.path = path(6, 0, gear); G.reset(undefined, n); return G.tank; });
-  assert.deepEqual(tanks([]), [20, 13, 12, 13, 4, 10]); assert.deepEqual(tanks(['tank']), [28, 18, 17, 18, 6, 14]);
+  assert.deepEqual(tanks([]), [20, 13, 12, 13, 4, 10]); assert.deepEqual(tanks(['foam']), [25, 16, 15, 16, 5, 13]);
 });
 test('保存: 進み具合は、開き直しても同じ', () => {
-  const b = start({ path: null }); clear(b); assert.deepEqual(JSON.parse(b.kept[KEY]), path(1, 1, [])); const c = start({ path: null, store: b.kept }); assert.ok(c.G.picking); press(c, 'upsoft'); press(c, 'take'); assert.equal(c.G.level, 2);
-  const d = start({ path: null, store: c.kept }); assert.deepEqual(plain(d.G.path), path(1, 0, ['soft'])); assert.equal(d.G.level, 2); assert.equal(d.G.picking, null);
+  const b = start({ path: null }); clear(b); assert.deepEqual(JSON.parse(b.kept[KEY]), path(1, 1, [])); const c = start({ path: null, store: b.kept }); assert.ok(c.G.picking); press(c, 'upmotor'); press(c, 'take'); assert.equal(c.G.level, 2);
+  const d = start({ path: null, store: c.kept }); assert.deepEqual(plain(d.G.path), path(1, 0, ['motor'])); assert.equal(d.G.level, 2); assert.equal(d.G.picking, null);
 });
 test('保存: 並べ直す前から遊んでいた人は、前の記録も、開いていたレベルもなくならない', () => {
-  for (const [store, clear, level] of [[{ [OLD]: '{"1":16500,"2":9000,"3":4000}' }, [1], 2], [{ [OLD]: '{"2":9000}' }, [], 1], [{ 'mimihori.longest': '31' }, [], 1]]) { const b = start({ path: null, store }); assert.deepEqual(plain(b.G.path), path(3, clear.length, [], clear)); assert.equal(b.G.level, level); if (clear.length) { press(b, 'upsoft'); press(b, 'take'); } b.G.reset(undefined, 4); assert.equal(b.G.level, 4); b.G.tray.push(b.G.above.chip(12)); clear.length && b.tick(); for (const i of b.G.above.items) i.where = 'gone'; b.tick(); assert.equal(b.kept[OLD], store[OLD]); assert.equal(b.kept['mimihori.longest'], store['mimihori.longest']); assert.equal(b.G.path.done, 4); }
+  for (const [store, clear, level] of [[{ [OLD]: '{"1":16500,"2":9000,"3":4000}' }, [1], 2], [{ [OLD]: '{"2":9000}' }, [], 1], [{ 'mimihori.longest': '31' }, [], 1]]) { const b = start({ path: null, store }); assert.deepEqual(plain(b.G.path), path(3, clear.length, [], clear)); assert.equal(b.G.level, level); if (clear.length) { press(b, 'upmotor'); press(b, 'take'); } b.G.reset(undefined, 4); assert.equal(b.G.level, 4); b.G.tray.push(b.G.above.chip(12)); clear.length && b.tick(); for (const i of b.G.above.items) i.where = 'gone'; b.tick(); assert.equal(b.kept[OLD], store[OLD]); assert.equal(b.kept['mimihori.longest'], store['mimihori.longest']); assert.equal(b.G.path.done, 4); }
   assert.equal(start({ path: null, store: { 'mimihori.longest': '31' } }).G.best, 31);
 });
 test('液の量: 大物が変わると、その大物の量になる', () => {
@@ -46,7 +46,7 @@ test('液の量: 大物が変わると、その大物の量になる', () => {
 });
 test('保存: 壊れた中身でも始められる', () => {
   for (const v of ['', '{', 'null', '[]', '{"done":"x","owed":null,"gear":7}', '{"done":-3,"owed":-1,"gear":["ない"]}']) { const { G } = start({ path: null, store: saved(v) }); assert.deepEqual(plain(G.path), path(0, 0, []), v); assert.equal(G.level, 1); }
-  assert.deepEqual(plain(start({ path: null, store: saved(path(99, 0, ['soft', 'soft', 'ない'])) }).G.path), path(6, 0, ['soft']));
+  assert.deepEqual(plain(start({ path: null, store: saved(path(99, 0, ['motor', 'motor', 'ない'])) }).G.path), path(6, 0, ['motor']));
 });
 test('保存: 使えない端末でも始められる', () => {
   const b = start({ path: null, shut: true }); assert.equal(b.G.level, 1); clear(b); assert.equal(b.G.path.done, 1);
