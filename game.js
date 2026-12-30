@@ -100,7 +100,7 @@ const LEVELS          = [
     flakes: [[2.6, 60, 14], [.7, 170, 22], [2.2, 620, 12], [.5, 700, 20], [1.5, 1080, 12], [2.7, 1200, 24]] },
   { name: '知恵の輪', tank: 4, bag: 1, look: LOOKS.elf, seats: [{ z: 480, a: 2.5, make: (_, one) => ring2(one(RINGS[0]), 0) }, { z: 1160, a: -2.3, make: (_, one) => ring2(one(RINGS[1]), 1) }],
     flakes: [[.6, 70, 21], [2.7, 180, 12], [1.5, 300, 14], [2.3, 740, 24], [.9, 900, 12]] },
-  { name: 'ゾウの耳', tank: 10, bag: 1, look: LOOKS.elephant, seats: [{ z: 620, a: -.62, make: seed => makePlug(seed, 2) }],
+  { name: 'ゾウの耳', tank: 10, bag: 1, look: LOOKS.elephant, seats: [{ z: 620, a: -.62, make: seed => makeGiant(seed) }],
     flakes: [[1.9, 60, 22], [.5, 170, 14], [2.7, 280, 25], [1.3, 390, 13]] },
 ];
 let level = 1, tank = 0;
@@ -339,7 +339,7 @@ const chain = (() => {
       if (b.y > MOUTH) { const w = Math.max(4, wide(Math.min(b.y, GATE - 2)) - b.r * .82), o = b.x - CX; if (Math.abs(o) > w) { b.x = CX + Math.sign(o) * w; b.vx *= -.2; b.vy *= 1 - dt * 2; } const fl = GATE - b.r * .95 - 5; if (b.y > fl) { b.y = fl; b.vy = Math.min(0, b.vy) * .5; } } else { const o = deep ? 96 : 159; b.x = clamp(b.x, CX - o + b.r, CX + o - b.r); if (b.y < 34 + b.r) { b.y = 34 + b.r; b.vy = Math.max(0, b.vy); } }
       for (let j = i + 1; j < Math.min(K.next, end); j++) { if (i === held || j === held) continue; const c = beads[j], dx = c.x - b.x, dy = c.y - b.y, R = (b.r + c.r) * .86; if (Math.abs(dx) > R || Math.abs(dy) > R) continue; const d = Math.hypot(dx, dy) || 1; if (d < R) { const p = Math.min(.35, (R - d) * .12); b.x -= dx / d * p; b.y -= dy / d * p; c.x += dx / d * p; c.y += dy / d * p; } } }
   };
-  const loosened = () => { snd.loose(); buzz(12); crumb(CX + (Math.random() < .5 ? -12 : 12), GATE - 4, 6, 90); rings.push({ x: CX, y: GATE, r: 34, t: 0 }); once('loose', 'はがれた。いまなら、ずるっと出る', 2.6); };
+  const loosened = () => { snd.loose(); buzz(12); crumb(CX + (Math.random() < .5 ? -12 : 12), GATE - 4, 6, 90); rings.push({ x: CX, y: GATE, r: 34, t: 0 }); once('loose', 'はがれた。つぶが動く', 2.6); };
   const ease = (b                  , by        ) => { if (!b || b.glue <= 0) return; b.glue = Math.max(0, b.glue - by); if (b.glue === 0) loosened(); };
   const slow = (dt        ) => { // 60Hz で足りるもの
     const { beads, links } = K, b                   = beads[K.next], grips = tool === 2 || tool === 3; if (tip.on && grips && held < 0) { let near = tool === 2 ? T.reach + 14 : T.reach, at = -1; for (let i = K.gone; i < beads.length && i <= K.next; i++) { const q = beads[i]; if (!q.free && (i !== K.next || K.prog < .15)) continue; const d = Math.hypot(q.x - tip.x, (q.free ? q.y : Math.min(gateY(q), GATE - 12)) - tip.y) - q.r * .6; if (d < near) { near = d; at = i; } } if (at >= 0) { held = at; slipT = 0; snd.grip(); buzz(8); wasX = tip.tx; } }
