@@ -1,3 +1,0 @@
-// レベル2: でたらめな手順を流し、詰まらず最後まで取れるかと、丸ごと抜けた割合を見る
-import { solve } from './puzzle.mjs'; let s = +process.argv[2]; const R = () => (s = s * 16807 % 2147483647) / 2147483647, t = []; let bad = 0;
-for (let i = 0; i < 12; i++) { const ops = []; for (let k = 0, m = 3 + R() * 9 | 0; k < m; k++) { const q = R(); ops.push(q < .5 ? 'LR'[R() * 2 | 0] : q < .85 ? 'lr'[R() * 2 | 0] + (1 + R() * 6 | 0) : 'w' + (1 + R() * 4 | 0)); } const r = solve(ops.join(' '), { max: 200 }); t.push(r.数); if (!r.終わり) { bad++; console.log('詰まり', ops.join(' '), JSON.stringify(r)); } } console.log('でたらめ', t.join(' '), '丸ごと', t.filter(x => x === 1).length, '詰まり', bad);
