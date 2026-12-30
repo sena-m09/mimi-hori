@@ -9,6 +9,7 @@ const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。
   ...LV.map(n => [`レベル${n}: でたらめに触っても、壊れない`, `monkey.mjs 7 150 ${n}`, out => /^ok /m.test(out)]),
   ['ずるずる: どの道具でも、戻って開き直しても、最後まで取れる', 'chain.mjs 1 5 1', () => true], ['ゾウの耳: どの道具でも、戻って開き直しても、最後まで取れる', 'giant.mjs 5 1', () => true],
   ...LV.map(n => [`レベル${n}: 塗り直しを省いても、同じ絵になる`, `picture.mjs 3 900 ${n}`, out => /^ok /m.test(out)]),
+  ...LV.map(n => [`レベル${n}: 強化を全部持っても、最後まで取れる`, `many.mjs 3 3 ${n}`, out => /詰まり 0\s*$/.test(out), { MAX: '900', GEAR: 'motor,hold,spring,foam,fork,wide' }]), ['ねばり: 強化した道具で考えずに引いても、丸ごと抜けるのは1割まで', 'gear.mjs geared 2 3', out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.丸ごと <= r.全部 * .1 && !r.終わらない; }, { GEAR: 'motor,hold,spring,foam,fork,wide' }],
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];
 const cwd = new URL('.', import.meta.url), t0 = Date.now(); fs.mkdirSync(new URL('shots/', cwd), { recursive: true }); let bad = 0, n = 0;
