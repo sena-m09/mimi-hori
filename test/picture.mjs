@@ -5,8 +5,8 @@ const two = [false, true].map(reuse => { const b = boot({ dpr: 1, seed }); b.G.r
 let down = false, x = 0, y = 0, left = 0, looked = 0, worst = 0; const ev = t => both(b => b.ev(t, x, y));
 for (let n = 0; n < frames; n++) {
   if (G.packing && n % 90 === 80) { const u = G.ui.find(u => u.id === 'start'); if (down) ev('pointerup'); down = false; x = u.x + 20; y = u.y + 20; ev('pointerdown'); ev('pointerup'); }
-  if (n % 300 === 150 && G.mode === 'above' && !G.turn && !G.packing) both(b => b.G.enter(b.G.above.items.find(i => i.where === 'wall' && i.kind !== 'flake')));
-  if (n === frames - 200) both(b => { if (b.G.mode === 'above') for (const i of b.G.above.items) i.where = 'gone'; });
+  if (n % 300 === 150 && G.mode === 'above' && !G.turn && !G.packing) both(b => { const i = b.G.above.items.find(i => i.where === 'wall' && i.kind !== 'flake'); if (i) b.G.enter(i); });
+  if (n === frames - 200) both(b => { if (b.G.mode === 'above') { b.G.tray.push(b.G.above.chip(12)); for (const i of b.G.above.items) i.where = 'gone'; } });
   if (--left <= 0) { if (down) { ev('pointerup'); down = false; left = R() < .3 ? 120 : 10; } else { x = 60 + R() * 270; y = 150 + R() * 330; if (R() < .3 && G.ui.length) { const u = G.ui[R() * G.ui.length | 0]; if (!String(u.id).startsWith('lv') && u.id !== 'again') { x = u.x + u.w / 2; y = u.y + u.h / 2; } } ev('pointerdown'); down = true; left = 30 + R() * 90; } } else if (down) { x += (R() - .5) * 24; y += (R() - .5) * 24; ev('pointermove'); }
   both(b => { b.draw = true; b.tick(); }); const [s, t] = both(state); if (s !== t) throw Error(`ゲームの状態が違う ${n}`);
   if (n % 15) continue; const [p, q] = both(pixels); looked++; let far = 0; for (let i = 0; i < p.length; i++) { const v = q[i]; if (Math.abs(p[i] - v) <= SLACK) continue; let lo = 255, hi = 0; for (const o of [-W - 1, -W, 1 - W, -1, 0, 1, W - 1, W, W + 1]) { const u = p[i + o * 4]; if (u < lo) lo = u; if (u > hi) hi = u; } if (v < lo - SLACK || v > hi + SLACK) far++; }
