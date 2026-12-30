@@ -11,11 +11,11 @@ export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../
   let sd = seed * 7919 % 2147483647; const M = Object.create(Math, Object.getOwnPropertyDescriptors(Math)); M.random = () => (sd = sd * 16807 % 2147483647) / 2147483647; // 流すたびに同じ結果にする
   const ctx = { console, Math: M, performance: { now: () => now }, devicePixelRatio: dpr, innerWidth: W, innerHeight: H, navigator: {}, AudioContext: AC, matchMedia: () => ({ matches: false }), requestAnimationFrame: f => { raf = f; }, addEventListener: (t, f) => (wl[t] ??= []).push(f),
     document: { getElementById: id => id === 'c' ? canvas : { textContent: '' }, createElement: () => createCanvas(1, 1), addEventListener() {}, fonts: { load: () => Promise.resolve() } }, __earTest: g => { G = g; } };
-  ctx.globalThis = ctx; vm.createContext(ctx); ctx.__skip = false; vm.runInContext(fs.readFileSync(src, 'utf8').replace('  draw(); requestAnimationFrame(frame);', '  if (!globalThis.__skip) draw(); requestAnimationFrame(frame);'), ctx);
+  ctx.globalThis = ctx; vm.createContext(ctx); ctx.__skip = false; vm.runInContext(fs.readFileSync(new URL('../plugs.js', import.meta.url), 'utf8') + ';globalThis.makePlug = makePlug', ctx); vm.runInContext(fs.readFileSync(src, 'utf8').replace('  draw(); requestAnimationFrame(frame);', '  if (!globalThis.__skip) draw(); requestAnimationFrame(frame);'), ctx);
   const tick = (n = 1) => { for (let i = 0; i < n; i++) { ctx.__skip = i < n - 1 || n === 1 && !api.draw; now += 1000 / 60; const f = raf; raf = null; f(now); } };
   const ev = (t, x, y, type = 'touch') => (L[t] || []).forEach(f => f({ pointerId: 1, pointerType: type, clientX: x, clientY: y, preventDefault() {} }));
   const shot = name => { ctx.__skip = false; ctx.__noop = 1; now += 1; const f = raf; raf = null; f(now); fs.writeFileSync(name, canvas.toBuffer('image/png')); };
   const tool = i => { const b = G.ui.find(b => b.id === i); ev('pointerdown', b.x + b.w / 2, b.y + b.h / 2); ev('pointerup', b.x + b.w / 2, b.y + b.h / 2); tick(4); };
-  const api = { draw: false, get G() { return G; }, tick, ev, shot, tool, calls, H, W, key: k => wl.keydown.forEach(f => f({ key: k })) };
+  const api = { draw: false, makePlug: ctx.makePlug, get G() { return G; }, tick, ev, shot, tool, calls, H, W, key: k => wl.keydown.forEach(f => f({ key: k })) };
   return api;
 }
