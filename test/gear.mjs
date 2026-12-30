@@ -2,16 +2,17 @@
 // node gear.mjs path              初めて遊ぶ人と同じ所から、取り終える、選ぶ、次へ、を最後まで流す
 // GEAR=tank,melt node gear.mjs naive 2   その強化で、レベル2（3、5 も）の考えない引き方を、入っている大物全部で流す
 // GEAR= node gear.mjs pinch 2              ピンセットだけで済ませる引き方を流す（2 と 3）
+// ITEM=swab node gear.mjs wipe 3           綿棒でなでるだけの引き方を流す（3、31、5）
 // GEAR=tank,melt node gear.mjs solve 2   その強化で、考えた手順がどれだけ通るか（強化なしと比べる）
 import { boot } from './run.mjs'; import * as L2 from './level2.mjs'; import * as L3 from './level3.mjs'; import * as L5 from './level5.mjs';
 const KNOTS = [303, 304, 307, 310, 316, 502, 504, 505, 507, 512, 513, 710, 711, 713, 715], HOOKS1 = Array.from({ length: 20 }, (_, i) => i + 1), HOOKS = [7, 11, 12, 52, 53, 56, 106, 112, 118, 153, 155, 161, 164, 167], TANGLES = [1, 3, 5, 9, 12, 13, 28, 53];
 const [mode, lv, some] = process.argv.slice(2), only = a => some ? a.filter((_, i) => i % +some === 0) : a;
-if (['naive', 'pinch', 'solve'].includes(mode)) {
+if (['naive', 'pinch', 'solve', 'wipe'].includes(mode)) {
   const { G } = boot({ dpr: 1 }), runs = [], big = (process.env.GEAR ?? '').includes('tank'), more = q => big ? q.replace(/([lr])(\d+)/g, (_, c, n) => c + Math.ceil(n * 1.4)) : q; // more: 増えた液も、全部かける
   if (lv === '2') for (const s of only(KNOTS)) for (const q of mode === 'pinch' ? L2.PINCH : mode === 'naive' ? L2.NAIVE.map(more) : L2.PLANS.filter((_, i) => i % 5 === 2)) runs.push([s, q, L2.solve(G.knot(s, 2), 2, q)]);
-  if (lv === '3') for (const s of only(HOOKS)) { const p = G.hook(s, 1); for (const q of mode === 'pinch' ? L3.PINCH : mode === 'naive' ? L3.NAIVE : L3.answers(p, 1)) runs.push([s, q, L3.solve(p, 1, q)]); }
-  if (lv === '31') for (const s of only(HOOKS1)) for (const q of L3.PINCH) runs.push([s, q, L3.solve(G.hook(s, 0), 0, q)]); // レベル3の1つ目
-  if (lv === '5') for (const s of only(TANGLES)) for (const kit of L5.KITS) for (const q of L5.NAIVE) runs.push([`${s}/${kit.join('')}`, q, L5.solve(G.tangle(s), kit, q, { max: 150 })]);
+  if (lv === '3') for (const s of only(HOOKS)) { const p = G.hook(s, 1); for (const q of mode === 'wipe' ? L3.WIPE : mode === 'pinch' ? L3.PINCH : mode === 'naive' ? L3.NAIVE : L3.answers(p, 1)) runs.push([s, q, L3.solve(p, 1, q)]); }
+  if (lv === '31') for (const s of only(HOOKS1)) for (const q of mode === 'wipe' ? L3.WIPE : L3.PINCH) runs.push([s, q, L3.solve(G.hook(s, 0), 0, q)]); // レベル3の1つ目
+  if (lv === '5') for (const s of only(TANGLES)) for (const kit of L5.KITS) for (const q of mode === 'wipe' ? L5.WIPE : L5.NAIVE) runs.push([`${s}/${kit.join('')}`, q, L5.solve(G.tangle(s), kit, q, { max: 150 })]);
   const won = runs.filter(r => r[2].丸), by = {}; for (const r of won) by[r[1]] = (by[r[1]] ?? 0) + 1;
   console.log(JSON.stringify({ 強化: process.env.GEAR ?? '', レベル: lv, 見たもの: mode, 全部: runs.length, 丸ごと: won.length, 終わらない: runs.filter(r => !r[2].終).length, 手順ごと: by }));
 }
