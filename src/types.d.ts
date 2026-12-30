@@ -18,7 +18,7 @@ interface Plug {
   seed?: number; kind?: string; size?: number; area?: number; len?: number; mix?: string;
 }
 type PlacedPlug = Plug & { z: number; a: number }; // 穴の中の深さと、寄っている向き
-type PlugWant = { kind?: string; size?: number; goo?: boolean }; // 見本を作るときに、決め打ちするもの
+type PlugWant = { kind?: string; size?: number; goo?: boolean; weave?: number }; // 決め打ちするもの。weave: レベル2の材質の並び
 interface SizePart { w: number; body?: Part[]; knobs?: number[][]; arc?: number; step?: number } // 大きさを測るための節
 
 // ── 断面 ─────────────────────────────────────────
@@ -49,7 +49,7 @@ type Got = Piece | Flake;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
 
 // ── 画面と入力 ──────────────────────────────────────
-type ButtonId = 'sound' | 'again' | 'back' | 'near' | 'far' | number; // 数は道具
+type ButtonId = 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | `lv${number}` | number; // 数は道具
 interface Button { id: ButtonId; x: number; y: number; w: number; h: number }
 interface Finger { id: number; x: number; y: number; mouse: boolean; up: number; dead?: boolean }
 type Spot = { x: number; y: number; s: number; r: number };
