@@ -1,11 +1,11 @@
 // 指を流す確認を、まとめて同時に流す。どれかがだめなら、終了コードが1になる。1つだけ流すときは、だめだった行のコマンドを test/ で打つ
 // 解き方が画面に出ないように、だめだったときも、中身ではなくコマンドだけを出す
 import { spawn } from 'node:child_process'; import { availableParallelism } from 'node:os'; import fs from 'node:fs';
-const LV = [1, 2, 3, 4, 5], none = out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.全部 > 0 && !r.丸ごと && !r.終わらない; };
+const LV = [1, 2, 3, 4, 5, 6], none = out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.全部 > 0 && !r.丸ごと && !r.終わらない; };
 const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。長いものから先に流す
-  ['レベル2: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 2', none], ['レベル5: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 5 4', none], ['レベル3: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 3 2', none],
+  ['ねばり: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 2', none], ['ねばりと曲がり角を合わせたもの: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 5 4', none], ['曲がり角: 考えない引き方では、丸ごと抜けない', 'gear.mjs naive 3 2', none],
   ...LV.map(n => [`レベル${n}: 9通りの指で、最後まで取れる`, `many.mjs 1 9 ${n}`, out => /詰まり 0\s*$/.test(out), { MAX: '900' }]),
-  ['レベル3: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 3 4', none], ['レベル2: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 2 4', none],
+  ['曲がり角: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 3 4', none], ['ねばり: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 2 4', none],
   ...LV.map(n => [`レベル${n}: でたらめに触っても、壊れない`, `monkey.mjs 7 150 ${n}`, out => /^ok /m.test(out)]),
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];

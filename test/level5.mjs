@@ -7,7 +7,7 @@
 import { boot } from './run.mjs';
 export const KITS = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
 export const solve = (plug, kit, plan, { max = 240, shots = '', rate = 1, care = .72 } = {}) => {
-  const b = boot({ dpr: shots ? 2 : 1 }), G = b.G, D = G.side; G.reset([{ ...plug, z: 1150, a: -.62 }], 5); G.bag = (process.env.ITEM ?? '').split(',').filter(Boolean); b.tick(2); G.enter(G.above.items.find(i => i.kind === 'big')); b.tick(50);
+  const b = boot({ dpr: shots ? 2 : 1 }), G = b.G, D = G.side; G.reset([{ ...plug, z: 1150, a: -.62 }], 4); G.bag = (process.env.ITEM ?? '').split(',').filter(Boolean); b.tick(2); G.enter(G.above.items.find(i => i.kind === 'big')); b.tick(50);
   const dbg = []; let n = 0; const has = t => kit.includes(t), on = () => G.mode === 'side' && !G.turn && n < max * 60, step = k => { while (k-- > 0 && on()) { b.tick(); n++; } }, at = (x, y) => [D.OX + x * D.S, (y - D.cam) * D.S + 58], top = () => D.node.find(q => !q.gone), tool = t => { if (G.tool !== t) { b.tool(t); n += 4; } }, log = [], digger = has(1) ? 1 : 3, puller = has(2) ? 2 : 3;
   const wet = q => q.sk ? (q.ws[0] + q.ws[1]) / 2 : q.wet;
   const rub = (side, to, sec = 26) => { const t0 = n; let g = 0; while (on() && n - t0 < sec * 60 && g++ < 30) { const p = D.frontier(side); if (!p || p.i > to || D.node[p.i].y > D.reach()) return; const q = D.node[p.i];
