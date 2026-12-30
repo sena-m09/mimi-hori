@@ -14,7 +14,7 @@ type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左�
 interface Twin { side: number; top: number; t: number[]; teeth: number[]; skin: [i: number, strong: number][] } // かみ合った2つの片方。t: 節ごとの厚み、teeth: こぶのある節、skin: 壁とのくっつき
 interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; gone: boolean } // 断面で動く1つ。割れると2つに分かれる
 interface Plug {
-  twins?: Twin[]; chain?: number; // chain: 糸でつながったつぶの数
+  twins?: Twin[]; chain?: number; giant?: boolean; // chain: 糸でつながったつぶの数、giant: ゾウの耳の、特大の1つ
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
   hole?: number[][]; bend?: number[][]; ledge?: number[]; humps?: number[][]; // 曲がり角のある穴: 穴の太さ、まん中の線、左右の出っぱりの深さ、黒いこぶ [何番目, 左右]
   mat?: string[]; // 左右それぞれの、上から見た材質（d 乾いた所、g ねばる所、p ふくらむ所）
@@ -56,7 +56,7 @@ interface FilmPiece { kind: 'film'; img: HTMLCanvasElement; mm2: number; w: numb
 // ── 取れたもの ──────────────────────────────────────
 type PieceNode = WaxNode & { step: number; link: WaxLink };
 interface Piece { // 大物か、そのかけら。whole: まるごと、grade: 大きさ（0〜2）、mm: 長さ
-  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[]; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
+  kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[]; cm?: number; sub?: { kind: string; [k: string]: unknown }; // sub: 引き出す大物の、取れたもの
 }
 type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
