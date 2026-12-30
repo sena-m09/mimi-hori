@@ -16,8 +16,6 @@ export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../
   const ev = (t, x, y, type = 'touch') => (L[t] || []).forEach(f => f({ pointerId: 1, pointerType: type, clientX: x, clientY: y, preventDefault() {} }));
   const shot = name => { ctx.__skip = false; ctx.__noop = 1; now += 1; const f = raf; raf = null; f(now); fs.writeFileSync(name, canvas.toBuffer('image/png')); };
   const tool = i => { const b = G.ui.find(b => b.id === i); ev('pointerdown', b.x + b.w / 2, b.y + b.h / 2); ev('pointerup', b.x + b.w / 2, b.y + b.h / 2); tick(4); };
-  // 穴の中の座標に道具の先が来るよう指を置く（指は62px下）
-  const pos = (x, y, z = Math.min(200, Math.max(52, G.top()))) => { const q = G.at3(x, y, z); return [q.x, q.y + 62]; };
-  const api = { draw: false, get G() { return G; }, tick, ev, shot, tool, pos, calls, H, W, key: k => wl.keydown.forEach(f => f({ key: k })) };
+  const api = { draw: false, get G() { return G; }, tick, ev, shot, tool, calls, H, W, key: k => wl.keydown.forEach(f => f({ key: k })) };
   return api;
 }
