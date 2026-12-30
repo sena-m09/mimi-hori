@@ -20,7 +20,7 @@ if (['naive', 'pinch', 'solve', 'wipe', 'geared'].includes(mode)) {
 if (mode === 'path') {
   const b = boot({ dpr: 2, path: null }), G = b.G, ok = (c, s) => { console.log(c ? 'よし' : 'だめ', s); if (!c) process.exitCode = 1; }, finish = () => { G.tray.push(G.above.chip(12)); for (const i of G.above.items) i.where = 'gone'; b.tick(260); };
   ok(G.level === 1 && !G.picking, '初めては、レベル1から'); b.tick(2); b.tool('lv2'); ok(G.level === 1 && G.hint.includes('開く'), '取り終える前は、レベル2を選べない'); b.shot('shots/gear-start.png');
-  const picks = (process.argv[3] ?? 'motor,fork,hold,spring,foam,wide').split(',');
+  const picks = (process.argv[3] ?? 'motor,wide,fork,hold,spring,foam').split(',');
   const LV = [1, 2, 3, 4, 5, 6], after = lv => LV[LV.indexOf(lv) + 1] ?? lv;
   for (const [q, lv] of LV.entries()) { const n = q + 1, to = after(lv);
     if (G.packing) { b.shot(`shots/gear-pack.png`); b.tool('kit1'); b.tool('kit0'); ok(G.bag.join() === 'swab', 'もちものは、1つだけ選べる'); b.tool('start'); } finish(); ok(G.path.done === lv && G.path.owed === 1, `レベル${lv}を取り終えると、強化を1つ選べる`); if (n < 3) b.shot(`shots/gear-end${n}.png`);
