@@ -47,9 +47,9 @@ const reset = () => {
   const r = rnd(71);
   node = WIDTH.map((w, i) => ({ i, z: HEAD + i * G, w0: w, w, wet: 0, gone: false, bump: [r(), r(), r(), r()].map(v => v * 2 - 1),
     lump: Array.from({ length: 12 }, () => r() * 2 - 1),
-    skin: Array.from({ length: 13 }, () => ({ a: r() * TAU, t: r() - .5, r: 2.5 + r() * 5, s: r() * TAU, k: r() })),
-    mark: Array.from({ length: 7 }, () => ({ u: r() * 1.7 - .85, v: r() - .5, r: 2 + r() * 5, a: r() * TAU, k: r() })),
-    face: Array.from({ length: 34 }, () => ({ a: r() * TAU, d: Math.sqrt(r()) * .95, r: 2.5 + r() * 6, s: r() * TAU, k: r() })) }));
+    skin: Array.from({ length: 6 }, () => ({ a: r() * TAU, t: r() - .5, r: 2.5 + r() * 5, s: r() * TAU, k: r() })),
+    mark: Array.from({ length: 3 }, () => ({ u: r() * 1.7 - .85, v: r() - .5, r: 2 + r() * 5, a: r() * TAU, k: r() })),
+    face: Array.from({ length: 13 }, () => ({ a: r() * TAU, d: Math.sqrt(r()) * .95, r: 2.5 + r() * 6, s: r() * TAU, k: r() })) }));
   link = WIDTH.slice(1).map(() => ({ str: 1, cut: false, z: r() * 2 - 1 }));
   sec = Array.from({ length: K }, (_, k) => ({ k, a: k * TAU / K, open: OPEN0[k], wet: 0, red: 0, load: 0, seed: r(), hard: HARD.filter(h => h[0] === k).map(h => ({ z: h[1], hp: 1, seed: r() })) }));
   bits = []; drops = []; sparks = []; rings = []; fly = []; took = []; reds = []; told = {}; rope = null;
@@ -141,7 +141,7 @@ const flinch = a => { // 耳がビクッと縮む。その勢いで少しはが�
 };
 const freed = (s, h, how) => { // 頑固な所が外れた
   h.hp = 0; const q = spot(s.a, Math.min(h.z, top() + 60)); crumb(...q, 11, 95, s.wet); rings.push({ x: q[0], y: q[1], z: q[2], t: 0, d: .4, r: 40 }); wobV += 120; shake = Math.max(shake, 5); buzz(18);
-  if (how === 'pull') snd.snap(8); else snd.peel(true); say('頑固な所が外れた', 1.6);
+  if (how === 'pull') snd.snap(8); else snd.peel(true); say('頑固な粒が外れた', 1.6);
 };
 const dig = (s, v, how) => { // その向きの隙間を v だけ深くする
   if (!stuck(s)) return 0; const lim = Math.min(how === 'pick' ? reach() : 1e9, bottom()), h = s.hard.filter(h => h.hp > 0 && h.z > s.open).sort((a, b) => a.z - b.z)[0], was = s.open;
@@ -177,7 +177,7 @@ const pull = dt => { // 吸引で引く。引いた向きと反対側のくっ�
     slipT = force > .75 && H > .42 ? slipT + dt : Math.max(0, slipT - dt);
     if (slipT > T.slip) { grab = -1; slipT = 0; tip.on = false; hurt(.03); for (const s of left) dig(s, 5, 'pull'); snd.slip(); say('滑った。まだ全体がくっついている', 3); return; }
     const strain = Math.max(0, force - .5) * 2 * (hardLeft ? 1 - .85 * smooth(.06, .2, H) : .22 * smooth(.02, .3, H)) * (1 - smooth(.4, .6, H)); tear += dt * T.tear * strain / str;
-    if (hardLeft && H < .12 && force > .4 && !told.side) { told.side = 1; say('黒い所が残っている。反対の向きへ引く', 3); }
+    if (hardLeft && H < .12 && force > .4 && !told.side) { told.side = 1; say('こげ茶の粒が残っている。反対の向きへ引く', 3); }
   } else {
     lift += (0 - lift) * Math.min(1, dt * 6);
     if (!popped) { if (p < stop) p += force * dt * lerp(210, 60, smooth(stop - 24, stop, p)); else { p += (stop + cork * 15 - p) * Math.min(1, dt * 12); if (force > .6) cork = Math.min(1, cork + dt / (T.cork * clamp((node[b].w - 58) / 46, .25, 1)) * lerp(1, 1.4, soak())); else cork = Math.max(0, cork - dt);
@@ -269,7 +269,7 @@ const pose = (a, z) => { // 節の立体の位置。穴の中では軸に沿い�
   const mine = a === headOf(), P = []; for (let i = a; i <= z; i++) { const n = node[i], j = i - a, near = Math.exp(-j / 4), st = mine && !popped ? (1 - near) * p * .35 : 0, q = n.z - (mine ? p - st : 0) - (mine ? lift * near * .7 : 0); let x, y, zz;
     const sh = Math.sin(clock * 47 + j * .5) * (cork * 1.6 + (tension > .5 ? (tension - .5) * 1.4 : 0)) * (calm ? 0 : 1);
     if (q >= 0) { [x, y] = axis(q); zz = q; if (mine) { x += lean[0] * near + wob * .16 * near + sh; y += lean[1] * near; } }
-    else { const u = -q * LONG, f = Math.min(u / bend, 1.25), rest = Math.max(0, u - bend * 1.25), l = bend * (1 - Math.cos(f)) + rest * .95, cu = -u / 420 * dir[0], c = Math.cos(cu), s = -Math.sin(cu); zz = -bend * Math.sin(f) - 34 * (1 - Math.exp(-rest / 90)); x = (dir[0] * c - dir[1] * s) * l + lean[0] * near; y = (dir[0] * s + dir[1] * c) * l + lean[1] * near; }
+    else { const u = -q * LONG, f = Math.min(u / bend, 1.25), rest = Math.max(0, u - bend * 1.25), l = bend * (1 - Math.cos(f)) + rest * .95, cu = -u / 560 * dir[0], c = Math.cos(cu), s = -Math.sin(cu); zz = -bend * Math.sin(f) - 34 * (1 - Math.exp(-rest / 90)); x = (dir[0] * c - dir[1] * s) * l + lean[0] * near; y = (dir[0] * s + dir[1] * c) * l + lean[1] * near; }
     P.push({ x, y, z: zz, w: n.w * (st ? 1 - Math.min(.06, p * .0006) : 1) }); } return P;
 };
 
@@ -293,64 +293,60 @@ const loopPath = pts => { const n = pts.length, m = i => ({ x: (pts[i % n].x + p
 const poly = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); };
 const stroke = (w, c) => { g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
 const ringAt = (z, k = 1, n = 40) => { const [ax, ay] = axis(Math.max(0, z)); return Array.from({ length: n }, (_, i) => { const a = i * TAU / n, r = wall(a, z) * k; return at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, z); }); };
-const chip = (x, y, r, s, c, al, sx = 1) => { g.save(); g.translate(x, y); g.rotate(s); g.scale(sx, 1); g.beginPath(); g.moveTo(-r, -r * .3); g.lineTo(-r * .2, -r * .8); g.lineTo(r, -r * .2); g.lineTo(r * .5, r * .7); g.lineTo(-r * .6, r * .6); g.closePath(); g.globalAlpha = al; g.fillStyle = c; g.fill(); g.restore(); };
+const chip = (x, y, r, s, c, al, sx = 1) => { g.save(); g.translate(x, y); g.rotate(s); g.scale(sx, 1); g.beginPath(); g.ellipse(0, 0, r * .95, r * .66, 0, 0, TAU); g.globalAlpha = al; g.fillStyle = c; g.fill(); g.restore(); };
 
-const earPath = () => { g.beginPath(); g.moveTo(128, -128); g.bezierCurveTo(150, -210, 128, -318, 20, -326); g.bezierCurveTo(-96, -334, -196, -262, -206, -138); g.bezierCurveTo(-214, -40, -190, 40, -158, 104); g.bezierCurveTo(-134, 152, -134, 196, -120, 238); g.bezierCurveTo(-98, 304, -6, 316, 40, 258); g.bezierCurveTo(70, 218, 82, 170, 116, 140); g.closePath(); };
-const headAt = () => { const h = headOf(), q = pose(h, tailOf(h))[0]; return at3(q.x, q.y, q.z); }; // 塊の頭の、画面での位置。途中で手を離すと穴の外にある
+// 耳は大きく丸い形を数枚だけ重ねる。線や毛は足さない
+const earPath = () => { g.beginPath(); g.moveTo(120, -120); g.bezierCurveTo(172, -232, 108, -332, -22, -332); g.bezierCurveTo(-142, -332, -216, -240, -210, -120); g.bezierCurveTo(-205, -18, -170, 58, -146, 128); g.bezierCurveTo(-124, 192, -132, 246, -88, 282); g.bezierCurveTo(-32, 324, 46, 290, 66, 228); g.bezierCurveTo(80, 184, 92, 150, 122, 118); g.closePath(); };
 const drawEar = () => { // 右の耳を真上から。上が頭のてっぺん、右がほほ
-  const hot = clamp(sore * .5 + clench * .3, 0, 1), skin = c => mix(c, '#f0524c', hot * .45);
+  const hot = clamp(sore * .6 + clench * .35, 0, 1), skin = c => mix(c, '#ff9a92', hot * .5);
   layer(90, () => { // 髪とほほ
-    g.fillStyle = '#3b2430'; g.fillRect(-2600, -2200, 5200, 4400); g.lineCap = 'round';
-    for (let i = -34; i < 40; i++) { const k = ((i * 7) % 5 + 5) % 5, x = -560 + i * 30; g.beginPath(); g.moveTo(x + 300, -620); g.bezierCurveTo(x + 90 - k * 6, -380, x - 60, -120 + k * 14, x - 190 + k * 8, 420); stroke(6 + k * 3.4, (i + 60) % 3 ? 'rgba(98,62,70,.5)' : 'rgba(150,98,92,.42)'); }
-    const ck = g.createLinearGradient(80, 0, 420, 0); ck.addColorStop(0, skin('#d9786c')); ck.addColorStop(.2, skin('#f3a088')); ck.addColorStop(1, skin('#ffb999'));
-    g.beginPath(); g.moveTo(2600, -900); g.bezierCurveTo(900, -620, 360, -470, 262, -330); g.bezierCurveTo(226, -262, 214, -196, 178, -170); g.bezierCurveTo(140, -150, 100, -90, 60, 0); g.lineTo(-60, 250); g.bezierCurveTo(-110, 360, -260, 420, -420, 620); g.lineTo(-900, 2200); g.lineTo(2600, 2200); g.closePath(); g.fillStyle = ck; g.fill();
-    for (let i = 0; i < 6; i++) { const x = 206 + i * 17, y = -236 - i * 24; g.beginPath(); g.moveTo(x + 34, y - 70); g.quadraticCurveTo(x + 14, y - 20, x - 2, y + 26 + (i % 2) * 14); stroke(7 - i * .6, '#3b2430'); }
+    g.fillStyle = '#5f484c'; g.fillRect(-2600, -2200, 5200, 4400); g.lineCap = 'round';
+    for (let i = -12; i < 14; i++) { const x = -300 + i * 92; g.beginPath(); g.moveTo(x + 340, -900); g.bezierCurveTo(x + 120, -420, x - 60, -80, x - 200, 620); stroke(30, 'rgba(255,226,206,.07)'); }
+    g.beginPath(); g.moveTo(2600, -900); g.bezierCurveTo(900, -620, 380, -480, 268, -330); g.bezierCurveTo(212, -250, 176, -190, 60, 0); g.lineTo(-60, 250); g.bezierCurveTo(-110, 360, -260, 420, -420, 620); g.lineTo(-900, 2200); g.lineTo(2600, 2200); g.closePath(); g.fillStyle = skin('#ffd0b6'); g.fill();
+    const b = g.createRadialGradient(400, 150, 10, 400, 150, 210); b.addColorStop(0, 'rgba(255,150,130,.32)'); b.addColorStop(1, 'rgba(255,150,130,0)'); g.fillStyle = b; g.fillRect(190, -60, 420, 420); // ほっぺ
   });
-  g.save(); const o = at3(-9, 16, 60); g.translate(o.x, o.y); g.scale(o.s * 1.13, o.s * 1.13); earPath(); g.fillStyle = 'rgba(40,12,32,.42)'; g.fill(); g.restore();
+  g.save(); const o = at3(-6, 14, 40); g.translate(o.x, o.y); g.scale(o.s * 1.11, o.s * 1.11); const sh = g.createLinearGradient(20, 0, 84, 0); sh.addColorStop(0, 'rgba(84,44,48,.2)'); sh.addColorStop(1, 'rgba(84,44,48,0)'); earPath(); g.fillStyle = sh; g.fill(); g.restore();
   layer(0, () => {
-    g.lineJoin = 'round'; g.lineCap = 'round'; earPath(); stroke(9, '#8c3b45'); g.fillStyle = skin('#cf675f'); g.fill(); g.save(); earPath(); g.clip();
-    g.beginPath(); g.ellipse(-30, 262, 120, 74, -.3, 0, TAU); g.fillStyle = skin('#f6a389'); g.fill(); g.beginPath(); g.ellipse(-44, 258, 62, 36, -.4, 0, TAU); g.fillStyle = skin('#ffbf9f'); g.fill();
-    earPath(); stroke(104, skin('#ee917c')); earPath(); stroke(72, skin('#f7a78b')); g.save(); g.translate(5, 5); earPath(); stroke(38, skin('#ffc4a5')); g.restore(); g.save(); g.translate(8, 8); earPath(); stroke(9, 'rgba(255,240,222,.5)'); g.restore();
-    const fold = (w, c) => { g.beginPath(); g.moveTo(-78, 178); g.bezierCurveTo(-140, 118, -160, 34, -148, -56); g.bezierCurveTo(-136, -132, -84, -176, -14, -214); g.moveTo(-134, -104); g.bezierCurveTo(-92, -166, -20, -176, 46, -186); stroke(w, c); }; fold(50, '#b9514f'); fold(42, skin('#ea8875')); g.translate(-4, -4); fold(19, skin('#ffb696'));
-    g.restore();
-    const bowl = g.createRadialGradient(0, 0, 96, 0, 0, 200); bowl.addColorStop(0, skin('#a9424f')); bowl.addColorStop(.5, skin('#b95256')); bowl.addColorStop(1, skin('#cc6660'));
-    g.beginPath(); g.moveTo(128, -112); g.bezierCurveTo(70, -160, -30, -170, -88, -120); g.bezierCurveTo(-142, -66, -140, 40, -104, 108); g.bezierCurveTo(-76, 164, -10, 182, 44, 168); g.bezierCurveTo(96, 154, 130, 128, 136, 96); g.closePath(); g.fillStyle = bowl; g.fill();
-    g.beginPath(); g.moveTo(150, -150); g.bezierCurveTo(110, -170, 40, -168, -40, -142); stroke(30, skin('#e98b76')); g.beginPath(); g.moveTo(146, -156); g.bezierCurveTo(110, -174, 44, -172, -30, -149); stroke(11, skin('#ffb696'));
+    g.lineJoin = 'round'; g.lineCap = 'round'; const edge = skin('#e9ac91'), base = g.createLinearGradient(70, 0, 122, 0); base.addColorStop(0, skin('#ffe0cc')); base.addColorStop(1, skin('#ffd0b6')); earPath(); g.fillStyle = base; g.fill();
+    g.beginPath(); g.moveTo(120, -120); g.bezierCurveTo(172, -232, 108, -332, -22, -332); g.bezierCurveTo(-142, -332, -216, -240, -210, -120); g.bezierCurveTo(-205, -18, -170, 58, -146, 128); g.bezierCurveTo(-124, 192, -132, 246, -88, 282); g.bezierCurveTo(-32, 324, 46, 290, 66, 228); g.bezierCurveTo(74, 200, 82, 178, 94, 156); stroke(5, edge);
+    g.beginPath(); g.moveTo(92, -196); g.bezierCurveTo(56, -298, -118, -304, -166, -186); g.bezierCurveTo(-198, -92, -150, 28, -128, 112); g.bezierCurveTo(-104, 196, -8, 214, 52, 166); g.bezierCurveTo(112, 116, 122, -108, 92, -196); g.closePath(); const inn = g.createLinearGradient(40, 0, 112, 0); inn.addColorStop(0, skin('#fbbfa3')); inn.addColorStop(1, skin('#ffd0b6')); g.fillStyle = inn; g.fill(); // 内側のくぼみ
+    g.beginPath(); g.moveTo(-116, 104); g.bezierCurveTo(-152, 40, -160, -60, -132, -122); g.bezierCurveTo(-106, -178, -38, -208, 34, -200); stroke(32, skin('#ffe0cc')); // 内側のひだは1本だけ
+    const w = g.createRadialGradient(0, 0, 112, 0, 0, 158); w.addColorStop(0, skin('#f3b198')); w.addColorStop(1, 'rgba(243,177,152,0)'); g.fillStyle = w; g.beginPath(); g.arc(0, 0, 158, 0, TAU); g.fill();
   });
-  layer(-16, () => { // 穴のすぐ脇の出っぱり（耳珠）と、下の出っぱり
-    g.beginPath(); g.moveTo(206, -146); g.bezierCurveTo(150, -128, 112, -92, 112, -34); g.bezierCurveTo(112, 6, 124, 26, 122, 56); g.bezierCurveTo(120, 96, 150, 122, 206, 132); g.closePath(); g.save(); g.translate(-9, 7); const sh = g.createLinearGradient(108, 0, 160, 0); sh.addColorStop(0, 'rgba(70,14,40,.42)'); sh.addColorStop(1, 'rgba(70,14,40,0)'); g.fillStyle = sh; g.fill(); g.restore(); const q = g.createLinearGradient(108, 0, 206, 0); q.addColorStop(0, skin('#ffbd9d')); q.addColorStop(.3, skin('#f9ab8e')); q.addColorStop(1, 'rgba(243,160,136,0)'); g.fillStyle = q; g.fill();
-    g.beginPath(); g.moveTo(134, -92); g.bezierCurveTo(118, -62, 119, -20, 128, 14); stroke(7, 'rgba(255,240,222,.5)');
-    g.beginPath(); g.ellipse(-34, 178, 58, 25, .2, 0, TAU); g.save(); g.translate(0, -8); g.fillStyle = 'rgba(70,14,40,.3)'; g.fill(); g.restore(); g.fillStyle = skin('#f7a78b'); g.fill(); g.beginPath(); g.ellipse(-42, 174, 36, 10, .2, 0, TAU); g.fillStyle = skin('#ffc4a5'); g.fill();
+  layer(-14, () => { // 穴のすぐ脇の出っぱり（耳珠）
+    const bump = () => { g.beginPath(); g.moveTo(190, -104); g.bezierCurveTo(132, -98, 108, -58, 110, -8); g.bezierCurveTo(112, 48, 138, 88, 190, 96); g.closePath(); }, sh = g.createLinearGradient(100, 0, 150, 0); sh.addColorStop(0, 'rgba(150,84,74,.3)'); sh.addColorStop(1, 'rgba(150,84,74,0)');
+    g.save(); g.translate(-7, 5); bump(); g.fillStyle = sh; g.fill(); g.restore(); const q = g.createLinearGradient(110, 0, 190, 0); q.addColorStop(0, skin('#ffe0cc')); q.addColorStop(1, 'rgba(255,208,182,0)'); bump(); g.fillStyle = q; g.fill(); g.beginPath(); g.moveTo(148, -92); g.bezierCurveTo(118, -74, 108, -42, 110, -8); g.bezierCurveTo(111, 32, 124, 62, 150, 82); g.lineCap = 'round'; stroke(5, skin('#e9ac91'));
   });
 };
 
-const DIM = [[0, '#f39c85'], [22, '#dd7468'], [52, '#b14c57'], [84, '#7e2f49'], [130, '#4d1a38'], [210, '#32102b'], [400, '#260b23']], CLEAN = [[0, '#f7a68c'], [22, '#ea8a78'], [52, '#d5706a'], [84, '#c15d62'], [130, '#aa4c5a'], [210, '#8f3b51'], [400, '#6f2a47']];
-const drawHole = () => {
-  const lip = ringAt(0, 1.05), hot = clamp(sore * .7 + pain * .3, 0, 1); loopPath(lip); g.fillStyle = mix('#ffcdb0', '#ff6a55', hot * .8); g.fill();
-  const n = 34; for (let i = 0; i <= n; i++) { const z = 400 * (i / n) ** 1.7; loopPath(ringAt(z)); g.fillStyle = mix(mix(ramp(DIM, z), ramp(CLEAN, z), Math.max(lit, glow * .4)), '#e2333c', hot * .45 * (1 - z / 420)); g.fill(); }
-  g.save(); loopPath(ringAt(0)); g.clip(); g.lineCap = 'round';
-  for (const [z, a0, a1, al] of [[16, 3.5, 4.6, .4], [40, 2.7, 3.3, .22], [46, 5, 5.7, .25], [120, 3.6, 4.4, .16 * lit], [210, .4, 1.4, .16 * lit], [180, 4, 5.2, .14 * lit]]) { const [ax, ay] = axis(z); g.beginPath(); for (let i = 0; i <= 10; i++) { const a = lerp(a0, a1, i / 10), r = wall(a, z) - 4, q = at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, z); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); } stroke(5 * at3(0, 0, z).s, `rgba(255,226,200,${al})`); } // 壁のつや
-  const [cx, cy] = axis(END), c = at3(cx, cy, END), R = radius(END) * c.s; if (lit > .02) { const d = g.createRadialGradient(c.x - R * .3, c.y - R * .3, 2, c.x, c.y, R); d.addColorStop(0, '#f3d6cc'); d.addColorStop(.6, '#dba9a6'); d.addColorStop(1, '#a5637a'); g.globalAlpha = lit * .92; g.beginPath(); g.ellipse(c.x, c.y, R * .96, R * .92, .3, 0, TAU); g.fillStyle = d; g.fill(); g.beginPath(); g.moveTo(c.x - R * .1, c.y - R * .7); g.quadraticCurveTo(c.x + R * .16, c.y - R * .2, c.x, c.y + R * .1); stroke(R * .1, 'rgba(150,84,104,.5)'); g.beginPath(); g.moveTo(c.x, c.y + R * .1); g.lineTo(c.x + R * .5, c.y + R * .62); g.lineTo(c.x + R * .2, c.y + R * .74); g.closePath(); g.fillStyle = 'rgba(255,248,240,.6)'; g.fill(); g.globalAlpha = 1; } // 鼓膜
-  const blush = (a, al, r) => { const q = spot(a, 34), o = at3(...q), rr = r * o.s, gr = g.createRadialGradient(o.x, o.y, 3, o.x, o.y, rr); gr.addColorStop(0, `rgba(226,18,36,${al})`); gr.addColorStop(.45, `rgba(232,34,44,${al * .55})`); gr.addColorStop(1, 'rgba(232,34,44,0)'); g.fillStyle = gr; g.fillRect(o.x - rr, o.y - rr, rr * 2, rr * 2); };
-  for (const k of reds) blush(k.a, k.k * .85, 96); if (pain > .02 && tool === 1) blush(at, clamp(pain * 1.1, 0, 1), 36 + pain * 60); g.restore();
-  for (let i = 0; i < 13; i++) { const a = 1.9 + i * .37 + (i % 3) * .1, r = wall(a, 0) + 5, len = (15 + (i * 5) % 11) * (1 - .75 * clamp(pain * .6 + clench, 0, 1)), w = Math.sin(clock * 1.3 + i) * .05 + (Math.random() - .5) * pain * .25, q = at3(Math.cos(a) * r, Math.sin(a) * r, 0), m = at3(Math.cos(a + .06) * (r - len * .5), Math.sin(a + .06) * (r - len * .5), -14), e = at3(Math.cos(a + .14 + w) * (r - len), Math.sin(a + .14 + w) * (r - len), -10); g.beginPath(); g.moveTo(q.x, q.y); g.quadraticCurveTo(m.x, m.y, e.x, e.y); stroke(1.7 * Z, '#8b3547'); } // うぶ毛
+const DIM = [[0, '#e9aa8d'], [14, '#c78a72'], [34, '#976455'], [60, '#6d4943'], [90, '#50393a'], [140, '#402e33'], [230, '#36282e'], [400, '#30242a']], CLEAN = [[0, '#f3b89d'], [14, '#eaa88e'], [34, '#dc987f'], [60, '#cb8973'], [90, '#b87969'], [140, '#a26a60'], [230, '#8c5b56'], [400, '#7a4f4e']];
+const headAt = () => { const h = headOf(), q = pose(h, tailOf(h))[0]; return at3(q.x, q.y, q.z); }; // 塊の頭の、画面での位置。途中で手を離すと穴の外にある
+const DARK = '#35272d';
+const drawHole = () => { // 奥行きは、入口から奥の丸へ向かう一続きのぼかしで出す
+  const hot = clamp(sore * .5 + pain * .25, 0, 1), [ex, ey] = axis(END), a = at3(0, 0, 0), b = at3(ex, ey, END), R0 = radius(0) * a.s * 1.06, R1 = radius(END) * b.s * .5, w = Math.max(lit, glow * .4), q = g.createRadialGradient(b.x, b.y, R1, a.x, a.y, R0);
+  let r = R0; for (let i = 0; i <= 24; i++) { const z = 400 * (i / 24) ** 1.6; r = Math.min(r, radius(z) * at3(0, 0, z).s, lerp(R0, R1, (i / 24) ** .9)); q.addColorStop(clamp((r - R1) / (R0 - R1), 0, 1), mix(mix(ramp(DIM, z), ramp(CLEAN, z), w), '#ff8d86', hot * .5 * (1 - z / 420))); } q.addColorStop(0, mix(ramp(DIM, 400), ramp(CLEAN, 400), w));
+  loopPath(ringAt(0)); g.lineJoin = 'round'; stroke(8 * Z, mix('#ffd9c4', '#ff9a92', hot * .5)); g.fillStyle = q; g.fill(); g.save(); loopPath(ringAt(0)); g.clip();
+  const blush = (a, al, r) => { const q = spot(a, 26), o = at3(...q), rr = r * o.s, gr = g.createRadialGradient(o.x, o.y, 3, o.x, o.y, rr); gr.addColorStop(0, `rgba(255,96,100,${al})`); gr.addColorStop(.5, `rgba(255,112,112,${al * .5})`); gr.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = gr; g.fillRect(o.x - rr, o.y - rr, rr * 2, rr * 2); };
+  for (const k of reds) blush(k.a, k.k * .85, 100); if (pain > .02 && tool === 1) blush(at, clamp(pain * 1.1, 0, 1), 40 + pain * 64); g.restore();
+  if (lit > .5) for (const [a, d, r, t] of [[4.1, .5, 10, 0], [.6, .58, 7, .4], [2.3, .34, 6, .75]]) { const k = (lit - .5) * 2 * (.45 + .55 * Math.abs(Math.sin(clock * 1.7 + t * 5))), x = b.x + Math.cos(a) * d * R0, y = b.y + Math.sin(a) * d * R0, q = r * k * Z * 1.5; g.beginPath(); g.moveTo(x, y - q); g.quadraticCurveTo(x, y, x + q, y); g.quadraticCurveTo(x, y, x, y + q); g.quadraticCurveTo(x, y, x - q, y); g.quadraticCurveTo(x, y, x, y - q); g.fillStyle = '#fff6e2'; g.fill(); } // きれいになった印
 };
 
 const WAX = [['#dd9a36', '#c96f12'], ['#f7d489', '#f7a93a'], ['#a8641c', '#7d3407'], ['#6b3410', '#5a2206']]; // 地、明るい所、影、ふち。左が乾いたとき、右がぬれたとき
-const tone = (k, wet, dark = 0) => mix(mix(WAX[k][0], WAX[k][1], wet), '#260b20', dark);
+const tone = (k, wet, dark = 0) => mix(mix(WAX[k][0], WAX[k][1], wet), DARK, dark);
 const shade = z => z <= 0 ? 0 : clamp((z - 34) / 105, 0, .93) * (1 - lit * .5);
 const frame3 = (nx, ny, nz) => { const m = Math.hypot(nx, ny, nz) || 1; nx /= m; ny /= m; nz /= m; let ux = 1 - nx * nx, uy = -nx * ny, uz = -nx * nz; const q = Math.hypot(ux, uy, uz) || 1; ux /= q; uy /= q; uz /= q; return { n: [nx, ny, nz], u: [ux, uy, uz], v: [uy * nz - uz * ny, uz * nx - ux * nz, ux * ny - uy * nx] }; };
 const drawPlug = (a, z, mine) => {
   const P = pose(a, z), wet = soak(), B = [], n = P.length; g.lineJoin = 'round'; g.lineCap = 'round';
   const Q = P.map((p, i) => { const o = P[Math.max(0, i - 1)], q = P[Math.min(n - 1, i + 1)]; return frame3(o.x - q.x, o.y - q.y, n < 2 ? -1 : o.z - q.z); });
   for (let i = n - 1; i >= 0; i--) for (let t = i < n - 1 ? .75 : 0; t >= 0; t -= .25) { // 輪切りを奥から重ねる。横倒しの所は薄い楕円になる
-    const p = P[i], j = Math.min(n - 1, i + 1), q = P[j], L = node[a + i].lump, w = lerp(p.w, q.w, t) * (1 + .05 * lerp(L[0], node[a + j].lump[0], t)) * (i === n - 1 ? .9 : 1), z1 = lerp(p.z, q.z, t), c = at3(lerp(p.x, q.x, t), lerp(p.y, q.y, t), z1), nx = lerp(Q[i].n[0], Q[j].n[0], t), ny = lerp(Q[i].n[1], Q[j].n[1], t), nz = Math.abs(lerp(Q[i].n[2], Q[j].n[2], t));
+    const p = P[i], j = Math.min(n - 1, i + 1), q = P[j], L = node[a + i].lump, w = lerp(p.w, q.w, t) * (1 + .025 * lerp(L[0], node[a + j].lump[0], t)) * (i === n - 1 ? .9 : 1), z1 = lerp(p.z, q.z, t), c = at3(lerp(p.x, q.x, t), lerp(p.y, q.y, t), z1), nx = lerp(Q[i].n[0], Q[j].n[0], t), ny = lerp(Q[i].n[1], Q[j].n[1], t), nz = Math.abs(lerp(Q[i].n[2], Q[j].n[2], t));
     B.push({ x: c.x, y: c.y, r: w * c.s, s: c.s, z: z1, f: i === n - 1 ? 1 : Math.max(.12, nz), a: Math.atan2(ny, nx), i, t }); }
-  if (P[0].z < -4) { g.beginPath(); for (const p of P) if (p.z < 6) { const s = at3(p.x - p.z * .2, p.y - p.z * .3, 0), r = p.w * s.s * .98; g.moveTo(s.x + r, s.y); g.arc(s.x, s.y, r, 0, TAU); } g.fillStyle = 'rgba(52,10,30,.3)'; g.fill(); } // 耳に落ちる影
+  if (P[0].z < -4) { g.beginPath(); for (const p of P) if (p.z < 6) { const s = at3(p.x - p.z * .2, p.y - p.z * .3, 0), r = p.w * s.s * .98; g.moveTo(s.x + r, s.y); g.arc(s.x, s.y, r, 0, TAU); } g.fillStyle = 'rgba(70,40,48,.2)'; g.fill(); } // 耳に落ちる影
   const pass = (k, grow, dx, dy, col) => { let o = null; for (const b of B) { const x = b.x + dx * b.r, y = b.y + dy * b.r, r = Math.max(.5, b.r * k + grow * b.s), e = { x: x - Math.sin(b.a) * r, y: y + Math.cos(b.a) * r, x2: x + Math.sin(b.a) * r, y2: y - Math.cos(b.a) * r }; g.fillStyle = tone(col, wet, shade(b.z)); g.beginPath(); g.ellipse(x, y, r * b.f, r, b.a, 0, TAU); g.fill();
     if (o && b.f < .97) { g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(e.x, e.y); g.lineTo(e.x2, e.y2); g.lineTo(o.x2, o.y2); g.closePath(); g.fill(); } o = e; } };
-  pass(1, 3, 0, 0, 3); pass(1, 0, 0, 0, 2); pass(.86, 0, -.09, -.1, 0); if (P[0].z < 30) { g.globalAlpha = .5; pass(.42, 0, -.28, -.32, 1); g.globalAlpha = 1; }
-  for (const b of B) if (b.t === 0 && b.i && b.i < n - 1 && b.f < .9 && b.z < 30) { g.beginPath(); g.ellipse(b.x, b.y, b.r * b.f, b.r * .97, b.a, Math.PI * 1.5, Math.PI * .5, true); g.globalAlpha = .3; stroke(2.2 * b.s, '#8a4a12'); g.globalAlpha = 1; } // 輪切りのすじ
+  pass(1, 3, 0, 0, 3); pass(1, 0, 0, 0, 2); pass(.86, 0, -.09, -.1, 0); if (P[0].z < 30) { // 明るい所は、筋を入れずに1本のやわらかい帯で
+    const C = B.filter(b => b.z < 40 && b.i > 0), a = C[0], z = C.at(-1); if (a && Math.hypot(a.x - z.x, a.y - z.y) > 30 * Z) { const pts = C.filter((b, i) => i % 3 === 0 && b.r > 20 * b.s).map(b => ({ x: b.x - .3 * b.r, y: b.y - .34 * b.r, r: b.r })); if (pts.length > 2) { g.globalAlpha = .55; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2); stroke(34 * Z, tone(1, wet)); g.globalAlpha = 1; } }
+  }
   for (let i = n - 2; i > 0; i--) { const p = P[i]; if (p.z > 60) continue; const q = P[i + 1], o = P[i - 1], f = frame3(o.x - q.x, o.y - q.y, o.z - q.z); // 側面のかけらとつや
     for (const m of node[a + i].skin) { const c = Math.cos(m.a), s = Math.sin(m.a), nx = f.u[0] * c + f.v[0] * s, ny = f.u[1] * c + f.v[1] * s, nz = f.u[2] * c + f.v[2] * s; if (nz > -.15) continue; const e = at3(p.x + nx * p.w + (o.x - q.x) * .5 * m.t, p.y + ny * p.w + (o.y - q.y) * .5 * m.t, p.z + nz * p.w); chip(e.x, e.y, m.r * e.s, m.s, m.k > .45 ? '#fbe0a2' : '#a4621d', (.7 * (1 - wet) + .12) * (1 - shade(p.z)) * clamp(-nz * 2.2, 0, 1)); }
     if (wet > .1) { const e = at3(p.x, p.y, p.z), e2 = at3(q.x, q.y, q.z); g.globalAlpha = wet * .75 * (1 - shade(p.z)); g.beginPath(); g.moveTo(e.x - p.w * .38 * e.s, e.y - p.w * .44 * e.s); g.lineTo(e2.x - q.w * .38 * e2.s, e2.y - q.w * .44 * e2.s); stroke(6 * e.s, '#fff1c8'); g.globalAlpha = 1; } }
@@ -361,7 +357,7 @@ const drawPlug = (a, z, mine) => {
   const F1 = face(1); loopPath(F1); stroke(5 * F1[0].s, tone(3, wet, dk)); g.fillStyle = tone(2, wet, dk); g.fill(); g.save(); loopPath(F1); g.clip();
   loopPath(face(.93, 5).map(q => ({ x: q.x - 2 * Z, y: q.y - 3 * Z }))); g.fillStyle = tone(0, wet, dk); g.fill();
   const c0 = on(3.9, w * .3, 10), gl = g.createRadialGradient(c0.x, c0.y, 2, c0.x, c0.y, w * 1.05 * c0.s); const lt = hex(tone(1, wet, dk)).join(','); gl.addColorStop(0, `rgba(${lt},.95)`); gl.addColorStop(.45, `rgba(${lt},.5)`); gl.addColorStop(1, `rgba(${lt},0)`); g.fillStyle = gl; g.fillRect(c0.x - 200 * Z, c0.y - 200 * Z, 400 * Z, 400 * Z);
-  for (const [k, al] of [[.8, .3], [.58, .26], [.34, .22]]) { loopPath(Array.from({ length: 24 }, (_, i) => { const c = i * TAU / 24; return on(c + k * 2, rr(c) * k * (1 + L[(i * 5) % 12] * .06), 7); })); g.globalAlpha = al; stroke(2.4 * Z, '#8a4a12'); g.globalAlpha = 1; } // 年輪のような層
+  for (const [k, al] of [[.62, .16]]) { loopPath(Array.from({ length: 24 }, (_, i) => { const c = i * TAU / 24; return on(c + k * 2, rr(c) * k * (1 + L[(i * 5) % 12] * .06), 7); })); g.globalAlpha = al; stroke(2.4 * Z, '#8a4a12'); g.globalAlpha = 1; } // 年輪のような層
   for (const m of node[a].face) { const q = on(m.a, rr(m.a) * m.d * .94, 6); chip(q.x, q.y, m.r * q.s, m.s, m.k > .42 ? '#fbe0a2' : '#a4621d', (.72 * (1 - wet) + .1) * (1 - dk)); }
   if (live1) for (const s of sec) { if (stuck(s) && clear(s) < .5) for (let i = 0; i < 3; i++) { const c = s.a + (i - 1) * .12, q = on(c, rr(c) - 5 - i * 3, 3); chip(q.x, q.y, (5 + (i * 3 + s.k) % 4) * q.s, s.seed * 6 + i, i % 2 ? '#7a4214' : '#c98a35', .8 * (1 - dk) * (1 - clear(s) * 2)); } if (s.wet > .05) { const q = on(s.a, w * .82, 4), r = 38 * q.s, y = g.createRadialGradient(q.x, q.y, 1, q.x, q.y, r); y.addColorStop(0, `rgba(150,62,4,${s.wet * .55})`); y.addColorStop(1, 'rgba(150,62,4,0)'); g.fillStyle = y; g.fillRect(q.x - r, q.y - r, r * 2, r * 2); } }
   const st = a < N - 1 ? link[a].str : 1, nc = live1 ? Math.floor((1 - st) * 7 + .3) : 0; for (let k = 0; k < nc; k++) { const c = 1.1 + k * 2.4; g.beginPath(); for (let i = 0; i <= 5; i++) { const q = on(c + (i % 2 ? .12 : -.1), w * (.12 + i * .17), 6); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); } stroke(2.6 * Z, '#5a2608'); }
@@ -373,13 +369,13 @@ const drawPlug = (a, z, mine) => {
 };
 const drawGlue = () => { // 隙間の底に残っているくっつき
   if (popped || rope || headOf() < 0) return; const z0 = top();
-  for (const s of sec) { const c = clear(s); if (!stuck(s) || c < .03) continue; const z = Math.min(s.open, z0 + 120), [ax, ay] = axis(z), pt = (a, r, zz) => at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, zz), inn = rim(s.a) * lerp(1.02, 1.12, c), q = [pt(s.a - .21, wall(s.a - .21, z) + 2, z), pt(s.a - .1, (wall(s.a, z) + inn) / 2, z + 4), pt(s.a - .15, inn - 8, z), pt(s.a + .15, inn - 8, z), pt(s.a + .1, (wall(s.a, z) + inn) / 2, z + 4), pt(s.a + .21, wall(s.a + .21, z) + 2, z)]; poly(q); g.fillStyle = tone(0, s.wet, shade(z) * .8); g.fill(); stroke(1.6 * Z, tone(3, s.wet, shade(z))); }
+  for (const s of sec) { const c = clear(s); if (!stuck(s) || c < .03) continue; const z = Math.min(s.open, z0 + 120), [ax, ay] = axis(z), pt = (a, r, zz) => at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, zz), inn = rim(s.a) * lerp(1.02, 1.12, c), q = [pt(s.a - .21, wall(s.a - .21, z) + 2, z), pt(s.a - .1, (wall(s.a, z) + inn) / 2, z + 4), pt(s.a - .15, inn - 8, z), pt(s.a + .15, inn - 8, z), pt(s.a + .1, (wall(s.a, z) + inn) / 2, z + 4), pt(s.a + .21, wall(s.a + .21, z) + 2, z)]; poly(q); g.fillStyle = tone(0, s.wet, shade(z) * .8); g.fill(); }
 };
-const drawHard = () => { // 頑固な所。黒くてごつごつ
+const drawHard = () => { // 頑固な所。こげ茶のまるい粒
   if (popped || rope || headOf() < 0) return; const z0 = top(), up = lift * .5;
   for (const s of sec) for (const h of s.hard) { if (h.hp <= 0) continue; const near = clamp((s.open + 26 - h.z) / 20, 0, 1); if (near <= 0) continue; const z = clamp(h.z, z0, z0 + 46), [ax, ay] = axis(z), k = .55 + .45 * h.hp, d = shade(z) * .55;
-    const blob = (grow, col) => { for (let i = 0; i < 5; i++) { const u = h.seed * 9 + i * 1.9, a = s.a + (i - 2) * .075 * k, r = wall(s.a, z) - 10 + Math.cos(u * 1.7) * 6, q = at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, z - up * .4), R = (9.5 + (i * 5) % 6) * k * q.s; chip(q.x, q.y, R * 1.25 + grow * Z, u, col, near, 1.1); if (!grow && i % 2 === 0) chip(q.x - R * .2, q.y - R * .3, R * .5, u + .4, mix('#8a4a26', '#1a0a10', d), near * .8); } };
-    blob(2.6, '#1d0a08'); blob(0, mix(mix('#4a2010', '#7d3407', s.wet), '#1a0a10', d)); }
+    const r = wall(s.a, z) - 11, q = at3(ax + Math.cos(s.a) * r, ay + Math.sin(s.a) * r, z - up * .4), L = 19 * k * q.s, T2 = 13 * k * q.s, body = mix(mix('#7a4a30', '#96552a', s.wet), DARK, d); g.save(); g.translate(q.x, q.y); g.rotate(s.a + TAU / 4 + (h.seed - .5) * .3); g.globalAlpha = near;
+    g.beginPath(); g.ellipse(0, 0, L + 2 * Z, T2 + 2 * Z, 0, 0, TAU); g.fillStyle = mix('#4a2d24', DARK, d); g.fill(); g.beginPath(); g.ellipse(0, 0, L, T2, 0, 0, TAU); g.fillStyle = body; g.fill(); g.beginPath(); g.ellipse(-L * .25, T2 * .3 * (Math.sin(s.a) > 0 ? 1 : -1) * -1, L * .4, T2 * .22, 0, 0, TAU); g.fillStyle = 'rgba(255,226,196,.4)'; g.fill(); g.restore(); g.globalAlpha = 1; }
 };
 
 const drawFlat = ns => { // 取れた塊を横から
@@ -394,8 +390,8 @@ const taper = (x0, y0, r0, x1, y1, x2, y2, r2, c) => { const L = [], R = []; for
 const drawTool = f => { // 柄は手元（右下）へ向かって太くなる
   if (phase === 'end') return; const q = at3(tip.x, tip.y, tipZ), ex = q.x + W * .16 + 40, ey = H + 80; g.lineCap = 'round'; g.lineJoin = 'round';
   if (tool === 1) {
-    const [ax, ay] = axis(top()), a = Math.atan2(tip.y - ay, tip.x - ax), deep = inGap ? shade(Math.max(0, tipZ)) * .55 : 0, r = 5.5 * q.s, c = v => mix(v, '#2a0c20', deep), ox = Math.cos(a) * 16 * Z, oy = Math.sin(a) * 16 * Z, mx = q.x + (inGap ? ox * 1.6 : 6), my = q.y + (inGap ? oy * 1.6 : 40) + 46;
-    if (!inGap) { const s = at3(tip.x + 10, tip.y + 14, Math.min(40, top())); taper(s.x, s.y, r * .8, mx + 22, my + 24, ex + 40, ey, 12 * U, 'rgba(50,8,30,.22)'); }
+    const [ax, ay] = axis(top()), a = Math.atan2(tip.y - ay, tip.x - ax), deep = inGap ? shade(Math.max(0, tipZ)) * .55 : 0, r = 5.5 * q.s, c = v => mix(v, DARK, deep), ox = Math.cos(a) * 16 * Z, oy = Math.sin(a) * 16 * Z, mx = q.x + (inGap ? ox * 1.6 : 6), my = q.y + (inGap ? oy * 1.6 : 40) + 46;
+    if (!inGap) { const s = at3(tip.x + 10, tip.y + 14, Math.min(40, top())); taper(s.x, s.y, r * .8, mx + 22, my + 24, ex + 40, ey, 12 * U, 'rgba(70,40,48,.22)'); }
     taper(q.x, q.y, r * .75 + 2, mx, my, ex, ey, 15 * U, '#7a4a1c'); taper(q.x, q.y, r * .75, mx, my, ex, ey, 12.5 * U, '#e9bf74'); taper(q.x - 1, q.y - 1, r * .25, mx - 2, my, ex - 5 * U, ey, 4 * U, '#fbe5b4');
     g.save(); g.translate(q.x, q.y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, r * 1.15, r * 1.9, 0, 0, TAU); g.fillStyle = c('#f3cd85'); g.fill(); stroke(2.4, c('#7a4a1c')); g.beginPath(); g.ellipse(r * .15, 0, r * .55, r * 1.15, 0, 0, TAU); g.fillStyle = c('#c99746'); g.fill(); g.restore();
   } else if (tool === 0) {
@@ -403,7 +399,7 @@ const drawTool = f => { // 柄は手元（右下）へ向かって太くなる
     g.beginPath(); g.arc(q.x, q.y, 6 * Z, 0, TAU); g.fillStyle = '#d6f3f8'; g.fill(); stroke(2, '#2b7f95'); if (tip.on) { g.beginPath(); g.arc(q.x, q.y, (2 + 4 * (1 - (tip.dt ?? 0) / .2)) * Z, 0, TAU); g.fillStyle = '#7fdcf5'; g.fill(); }
   } else {
     const held = grab >= 0, h = held ? pose(headOf(), tailOf(headOf()))[0] : { x: tip.x, y: tip.y, z: tipZ }, b = held && f ? f : frame3(0, 0, -1), on = (c, r, up) => at3(h.x + b.u[0] * Math.cos(c) * r + b.v[0] * Math.sin(c) * r + b.n[0] * up, h.y + b.u[1] * Math.cos(c) * r + b.v[1] * Math.sin(c) * r + b.n[1] * up, h.z + b.u[2] * Math.cos(c) * r + b.v[2] * Math.sin(c) * r + b.n[2] * up), disc = (r, up) => Array.from({ length: 22 }, (_, i) => on(i * TAU / 22, r, up)), w = held ? 33 + tension * 4 : 27;
-    if (!held) { const s = at3(h.x + 9, h.y + 13, Math.min(60, top())); g.beginPath(); g.arc(s.x, s.y, 27 * s.s, 0, TAU); g.fillStyle = 'rgba(50,8,30,.25)'; g.fill(); }
+    if (!held) { const s = at3(h.x + 9, h.y + 13, Math.min(60, top())); g.beginPath(); g.arc(s.x, s.y, 27 * s.s, 0, TAU); g.fillStyle = 'rgba(70,40,48,.25)'; g.fill(); }
     loopPath(disc(w, held ? 5 : 0)); g.fillStyle = '#ff8a5c'; stroke(5, '#083642'); g.fill(); loopPath(disc(w * .74, 14)); g.fillStyle = '#e96f45'; g.fill(); loopPath(disc(w * .52, 22)); g.fillStyle = '#ff9d73'; g.fill();
     const c = on(0, 0, 26), t = at3(tip.x, tip.y, -90), k = held ? clamp(force, 0, 1) : 0, sh = Math.sin(clock * 60) * tension * 2.4 * (calm ? 0 : 1), mx = c.x + (held ? lerp(14, (t.x - c.x) * .5, k * .6) : 14) + sh, my = c.y + 84 * U; taper(c.x, c.y, 11 * c.s, mx, my, ex, ey, 27 * U, '#083642'); taper(c.x, c.y, 8.5 * c.s, mx, my, ex, ey, 23 * U, '#36b5b0'); taper(c.x - 3, c.y, 1.5, mx - 6, my, ex - 11 * U, ey, 4 * U, '#a9f0e6');
     if (tip.on && !held) for (let i = 0; i < 3; i++) { const u = (clock * 1.8 + i / 3) % 1; g.beginPath(); g.arc(q.x, q.y, (30 + (1 - u) * 30) * q.s, 0, TAU); stroke(2, `rgba(190,250,240,${u * .7})`); }
@@ -416,7 +412,7 @@ const drawGuide = () => { // 最初の一手だけ、触る場所を示す
   g.beginPath(); g.arc(q.x, q.y, 10 + t * 24, 0, TAU); stroke(4 * (1 - t), `rgba(255,248,220,${1 - t})`);
 };
 const under = b => b.z > top() - (popped || rope ? p : 0) + 24 || (rope && b.z > 0);
-const drawBits = low => { for (const b of bits) { if (b.z < -300 || under(b) !== low) continue; const q = at3(b.x, b.y, b.z), r = b.r * q.s; g.save(); g.translate(q.x, q.y); g.rotate(b.a); g.globalAlpha = clamp((4.5 - b.t) * 1.2, 0, 1); g.fillStyle = mix(b.wet > .4 ? '#d57f1c' : b.k > .5 ? '#f3cf86' : '#c98a35', '#260b20', shade(b.z) * .8); g.beginPath(); g.moveTo(-r, -r * .5); g.lineTo(r * .3, -r); g.lineTo(r, r * .2); g.lineTo(-r * .2, r); g.closePath(); g.fill(); g.restore(); } };
+const drawBits = low => { for (const b of bits) { if (b.z < -300 || under(b) !== low) continue; const q = at3(b.x, b.y, b.z), r = b.r * q.s; g.save(); g.translate(q.x, q.y); g.rotate(b.a); g.globalAlpha = clamp((4.5 - b.t) * 1.2, 0, 1); g.fillStyle = mix(b.wet > .4 ? '#d57f1c' : b.k > .5 ? '#f3cf86' : '#c98a35', DARK, shade(b.z) * .8); g.beginPath(); g.moveTo(-r, -r * .5); g.lineTo(r * .3, -r); g.lineTo(r, r * .2); g.lineTo(-r * .2, r); g.closePath(); g.fill(); g.restore(); } };
 const drawFx = () => {
   drawBits(false); for (const d of drops) { const q = at3(d.x, d.y, d.z); g.beginPath(); g.arc(q.x, q.y, 7 * q.s, 0, TAU); g.fillStyle = '#8ee3fa'; g.fill(); g.beginPath(); g.arc(q.x - 2 * q.s, q.y - 2 * q.s, 2 * q.s, 0, TAU); g.fillStyle = '#fff'; g.fill(); }
   for (const s of sparks) { const q = at3(s.x, s.y, s.z), k = 1 - s.t / s.d; g.beginPath(); if (s.bub) { g.arc(q.x, q.y, s.r * q.s * (1.4 - k * .5), 0, TAU); stroke(1.4, `rgba(214,246,255,${k})`); } else { const r = s.r * k * 1.6 * q.s, x = q.x, y = q.y; g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r); g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); g.fillStyle = s.c; g.fill(); } }
@@ -426,7 +422,7 @@ const drawFx = () => {
 };
 
 let ui = [];
-const TOOLS = [['液', '垂らした所から、くっつきがふやけていく'], ['耳かき', 'ふちに沿ってやさしくこする。黒い所は頑固'], ['吸引', '塊にくっつけて、そのまま外へ引っぱる']];
+const TOOLS = [['液', '垂らした所から、くっつきがふやけていく'], ['耳かき', 'ふちに沿ってやさしくこする。こげ茶の粒は頑固'], ['吸引', '塊にくっつけて、そのまま外へ引っぱる']];
 const icon = (k, x, y, u) => { g.save(); g.translate(x, y); g.scale(u, u); g.lineCap = 'round'; g.lineJoin = 'round';
   if (k === 0) { g.rotate(.5); g.fillStyle = '#ff8a5c'; round(-7, -21, 14, 13, 6); g.fill(); g.fillStyle = '#d6f3f8'; round(-5, -9, 10, 21, 3); g.fill(); g.fillStyle = '#3cb6da'; g.fillRect(-5, 0, 10, 11); g.beginPath(); g.moveTo(-4, 12); g.lineTo(0, 20); g.lineTo(4, 12); g.fillStyle = '#d6f3f8'; g.fill(); }
   if (k === 1) { g.rotate(.6); g.lineWidth = 5; g.strokeStyle = '#f3cd85'; g.beginPath(); g.moveTo(0, -10); g.lineTo(0, 14); g.quadraticCurveTo(0, 20, 6, 19); g.stroke(); g.fillStyle = '#fffaf0'; for (const [a, b, r] of [[0, -15, 8], [-5, -12, 5], [5, -12, 5], [0, -20, 5]]) { g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); } }
@@ -462,7 +458,7 @@ const result = e => {
 };
 
 const draw = () => {
-  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#3b2430'; g.fillRect(0, 0, W, H); Z = S * zoom; OX = W / 2 + pan.x * S; OY = (H - 104 * U) * .5 + 8 + pan.y * S; const up = phase === 'end' ? smooth(1.2, 1.9, endT) * H * .2 : 0; g.save(); const q = calm ? 0 : shake + (tension > .5 ? (tension - .5) * 3 : 0); g.translate((Math.random() - .5) * q, (Math.random() - .5) * q - up);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#5f484c'; g.fillRect(0, 0, W, H); Z = S * zoom; OX = W / 2 + pan.x * S; OY = (H - 104 * U) * .5 + 8 + pan.y * S; const up = phase === 'end' ? smooth(1.2, 1.9, endT) * H * .2 : 0; g.save(); const q = calm ? 0 : shake + (tension > .5 ? (tension - .5) * 3 : 0); g.translate((Math.random() - .5) * q, (Math.random() - .5) * q - up);
   drawEar(); drawHole(); const pieces = []; for (let i = 0; i < N;) { const z = tailOf(i); if (!node[i].gone) pieces.push([i, z]); i = z + 1; }
   drawBits(true); drawGlue(); let f = null; for (const [a, z] of pieces.reverse()) f = drawPlug(a, z, a === headOf()); drawHard(); drawGuide(); if (tool === 1) drawTool(); drawFx(); if (tool !== 1) drawTool(f); g.restore(); drawUI();
 };
