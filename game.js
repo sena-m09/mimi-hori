@@ -113,7 +113,7 @@ let level = 1, tank = 0;
 const GEARS         = [
   { id: 'motor', tool: 1, name: '電動の耳かき', what: '当てているだけで、こすれる。動かさなくてよい' },
   { id: 'hold', tool: 2, name: 'はりつく吸盤', what: '指を離しても、引いたまま残る。ほかの道具を使える' },
-  { id: 'spring', tool: 3, name: 'ばねのピンセット', what: 'つまんで引いたまま指を止めると、ひとりでにゆすってほぐす' },
+  { id: 'spring', tool: 3, name: 'ばねのピンセット', what: '引いたまま指を止めると、ひとりでにゆすってほぐす' },
   { id: 'foam', tool: 0, name: '泡の液', what: '落ちた所で泡になり、待つほど広がる。量も少し多い', tank: 1.25 },
   { id: 'fork', tool: 1, name: '二股の耳かき', what: '断面で塊のまん中に当てると、両側を同時にこする' },
   { id: 'wide', tool: 2, name: '口の広い吸引', what: '上からの小さいものを、まわりごとまとめて吸う' },
