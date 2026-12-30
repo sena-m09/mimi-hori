@@ -7,7 +7,7 @@
 // sizeOf(節の並び) → { area, len }。割れたかけらは、残った節だけを渡せば、そのかけらの大きさになる
 type MakePlug = { (seed: number, turn?: number, want?: PlugWant): Plug & { size: number; area: number; len: number }; kinds: string[]; tightest: (w: number[], top: number, hole: number[][]) => number };
 type Kind = { b: number[][]; long?: number; lean?: number; wave?: number[]; arc?: number; bow?: number; knob?: number; fork?: [at: number, short: number, left: boolean]; roll?: boolean; bite?: number[]; hook?: number };
-const { makePlug, makeTwins, clash, canalOf, sizeOf } = (() => {
+const { makePlug, makeTwins, makeChain, clash, canalOf, sizeOf } = (() => {
   const GAP = 24, clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v, lerp = (a: number, b: number, t: number) => a + (b - a) * t, smooth = (a: number, b: number, v: number) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
   const dice = (seed: number) => { let s = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0; return () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const along = (pts: number[][], t: number) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], smooth(pts[i - 1][0], pts[i][0], t)); return pts.at(-1)![1]; };
@@ -130,5 +130,7 @@ const { makePlug, makeTwins, clash, canalOf, sizeOf } = (() => {
   // 左右の2つが当たるか。当たっていれば、その深さを返す。y0: 頭の深さ、t: 上から24ずつの厚み
   const thick = (y0: number, t: number[], y: number) => { const u = (y - y0) / GAP; if (u < -.35 || u > t.length - .65) return 0; const i = clamp(Math.floor(u), 0, t.length - 2); return t.length < 2 ? t[0] : lerp(t[i], t[i + 1], clamp(u - i, 0, 1)); };
   const clash = (hole: number[][], y0: number, a: number[], y1: number, b: number[], slack = .5) => { const lo = Math.max(262, Math.min(y0, y1) - 6), hi = Math.max(y0 + a.length * GAP, y1 + b.length * GAP); let at = -1, m = slack; for (let y = lo; y < hi; y += 6) { const p = thick(y0, a, y), q = p && thick(y1, b, y); if (!q) continue; const over = p + q + 14 - 2 * wideAt(hole, y); if (over > m) { m = over; at = y; } } return at; };
-  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, makeTwins, clash, canalOf, sizeOf };
+  // 糸でつながったもの。turn: 0 短い、1 長くて、いちばん奥に大きいのがいる。つぶの並びは game.js の chain が、種から作る
+  const makeChain = (seed: number, turn: number): Plug & { size: number; area: number; len: number } => { const r = dice(seed * 7 + turn + 1301), n = turn ? 19 + (r() * 5 | 0) : 11 + (r() * 4 | 0); return { seed: seed * 2 + turn, kind: 'ずるずる', size: turn ? 2 : 0, area: 0, len: n * 45, chain: n, tone: 'b', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 34), r: 46, stick: [], rough: 1.3 }; };
+  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, makeTwins, makeChain, clash, canalOf, sizeOf };
 })();
