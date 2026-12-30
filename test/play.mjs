@@ -1,4 +1,4 @@
-// 指の動きをいくつかの遊び方で最後まで流す。-2 を付けるとレベル2。-s を付けると途中の画面を test/shots/ に書き出す
+// 指の動きをいくつかの遊び方で最後まで流す。-2 や -3 を付けると、そのレベル。-s を付けると途中の画面を test/shots/ に書き出す
 import { boot } from './run.mjs';
 export const WAYS = { // speed: こする速さ（px/秒）、carry: 運ぶ速さと引く速さ、miss: ねらいのずれ、wait: ふれてから動かすまでの間（秒）、only: 断面で使う道具（0 液、1 耳かき、2 吸引。液だけの手も、使い切ったら耳かきに持ちかえる）、wise: 乾いた所をはがし、ねばる所は溶けるまで液を足す、rush: はがさずにいきなり引く、hop: 途中で何度も上からに戻る、skip: 小さいものを残して進み、最後に戻って取る
   gentle: { speed: 300, carry: 420, wise: 1 }, quick: { speed: 560, carry: 800, miss: 4 }, rough: { speed: 1150, carry: 1500, miss: 10 }, wet: { speed: 300, carry: 450, only: [0, 2] }, dry: { speed: 300, carry: 450, only: [1, 2] }, pull: { speed: 300, carry: 450, only: [2], rush: 1 }, hop: { speed: 320, carry: 450, hop: 1 }, skip: { speed: 320, carry: 450, skip: 1, wise: 1 }, scrub: { speed: 700, carry: 500, scrub: 1 },
@@ -40,4 +40,4 @@ export function play(way, { seed = 1, shots = '', max = 420, size = [390, 740], 
   lift(); if (shots) { for (let k = 0; k < 400 && G.phase === 'end' && k < 110; k++) b.tick(); shot('13clean'); b.tick(230); shot('14end'); }
   const r1 = v => +v.toFixed(1); return { 点: G.total, 終わり: G.phase === 'end', 秒: +(n / 60).toFixed(0), 残り: A.rest().length + A.held().length, 大物のかけら: G.tray.filter(i => i.kind === 'big').length, ビクッ: G.winces, 戻った: hops, 大物の秒: marks.join(' '), ...slip, 区間: time.map(t => `進${r1(t.進む)} 取${r1(t.取る)} 断${r1(t.断面)}`).join(' / ') };
 }
-if (process.argv[1]?.endsWith('play.mjs')) { const w = process.argv[2] ?? 'all', shots = process.argv.includes('-s'), level = process.argv.includes('-2') ? 2 : 1; for (const k of w === 'all' ? Object.keys(WAYS) : w.split(',')) console.log(k.padEnd(9), JSON.stringify(play(k, { shots: shots ? k + (level > 1 ? 2 : '') : '', level }))); }
+if (process.argv[1]?.endsWith('play.mjs')) { const w = process.argv[2] ?? 'all', shots = process.argv.includes('-s'), level = +(process.argv.find(a => /^-[2-9]$/.test(a))?.slice(1) ?? 1); for (const k of w === 'all' ? Object.keys(WAYS) : w.split(',')) console.log(k.padEnd(9), JSON.stringify(play(k, { shots: shots ? k + (level > 1 ? level : '') : '', level }))); }
