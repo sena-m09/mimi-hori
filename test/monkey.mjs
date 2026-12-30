@@ -1,4 +1,14 @@
-// でたらめに触り続けて、例外や不正な数字が出ないかを見る
-import { boot } from './run.mjs'; let ends = 0, seed = +process.argv[2] || 1; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-for (let k = 0; k < 3; k++) { const b = boot({ W: 320 + R() * 700 | 0, H: 520 + R() * 400 | 0, dpr: 1 }); for (let i = 0; i < 160; i++) { const q = R(); if (q < .25) b.key('123rm'[R() * 5 | 0] === 'r' ? '3' : '123m'[R() * 4 | 0]); const h = b.G.node.find(n => !n.gone); let [x, y] = h && R() < .6 ? b.pos(h.x, h.y - 10) : [R() * b.W, R() * b.H]; b.ev('pointerdown', x, y); for (let j = 0, m = R() * 12 | 0; j < m; j++) { x += (R() - .5) * 120; y += (R() - .6) * 160; b.ev('pointermove', x, y); b.tick(2 + R() * 12 | 0); } b.ev(R() < .1 ? 'pointercancel' : 'pointerup', x, y); b.tick(3);
-  if (b.G.node.some(n => !isFinite(n.x + n.y + n.vx + n.vy + n.wet)) || !isFinite(b.G.cam)) throw Error('NaN'); } b.api; if (b.G.phase === 'end') ends++; } console.log('ok 終わった回', ends, '/ 3');
+// でたらめに触って、エラーや壊れた値、切り替わりの途中で止まることがないかを見る。node monkey.mjs 乱数の種 秒数
+import { boot } from './run.mjs'; let sd = +(process.argv[2] ?? 1) * 7331; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647, secs = +(process.argv[3] ?? 600); let ends = 0, taps = 0, turns = 0;
+const b = boot({ dpr: 1, seed: +(process.argv[2] ?? 1) }), G = b.G; let x = 200, y = 300, down = false, tx = 200, ty = 300, mode = G.mode, stuck = 0, far = 0;
+const skip = () => { const k = R() * 3 | 0; for (const i of G.above.items) if (i.kind === 'big' ? i.plug < k : i.z < G.above.items.find(q => q.plug === k).z - 330) i.where = 'gone'; }; skip(); // ときどき、奥から始める
+for (let i = 0; i < secs * 60; i++) {
+  const u = R() < .008 && !down && G.ui.find(u => u.id === (R() < .75 ? 'far' : 'near')); if (u) { b.ev('pointerdown', u.x + 20, u.y + 20); b.ev('pointerup', u.x + 20, u.y + 20); } far = Math.max(far, G.above.cam.z);
+  if (R() < .02) { taps++; if (down) b.ev('pointerup', x, y); down = !down; x = R() * 390; y = R() < .25 ? R() * 740 : 150 + R() * 330; if (down) b.ev('pointerdown', x, y, R() < .5 ? 'mouse' : 'touch'); }
+  if (R() < .06) { tx = R() * 390; ty = 120 + R() * 400; } x += (tx - x) * R() * .3; y += (ty - y) * R() * .3; if (down) b.ev('pointermove', x, y); if (R() < .006) b.key('123'[R() * 3 | 0]); if (R() < .003) b.key('Escape'); if (R() < .004) b.key(R() < .5 ? 'ArrowUp' : 'ArrowDown'); if (R() < .0002) { b.key('r'); skip(); }
+  b.draw = i % 30 === 0 || !!G.turn && i % 5 === 0; b.tick(); if (G.mode !== mode) { mode = G.mode; turns++; } stuck = G.turn ? stuck + 1 : 0; if (stuck > 120) throw Error('切り替わりで止まった ' + i);
+  if (G.phase === 'end') { ends++; b.tick(150); if (down) b.ev('pointerup', x, y); down = false; b.key('r'); skip(); }
+  for (const v of [G.above.pain, G.above.cam.x, G.above.cam.y, G.above.cam.z, G.above.zoom, G.above.tip.x, G.above.tip.y, G.above.tip.z, G.side.cam, G.side.pain, G.side.tension, ...G.side.node.flatMap(n => [n.x, n.y, n.wet, n.w]), ...G.above.items.flatMap(i => [i.z, i.r, i.wet, i.len, ...i.hp])]) if (!Number.isFinite(v)) throw Error('壊れた値 ' + i);
+  const lost = G.above.items.filter(i => !['wall', 'spoon', 'gone'].includes(i.where)); if (lost.length || (G.mode === 'side' && !G.turn && !G.above.items.some(i => i.sec?.node === G.side.node && i.where === 'wall'))) throw Error('迷子 ' + i);
+}
+console.log('ok', `${secs}秒`, '触った回数', taps, '切り替わった回数', turns, '終わった回', ends, '着いた深さ', Math.round(far));
