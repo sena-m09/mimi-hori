@@ -1,7 +1,7 @@
 // game.js をそのまま動かし、指の動きを流して画面を画像に書き出す（ブラウザなしの確認用）
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas'; import fs from 'node:fs'; import vm from 'node:vm';
 GlobalFonts.registerFromPath('/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf', 'Hiragino Sans');
-export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../game.js', seed = 1 } = {}) {
+export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../game.js', seed = 1, path = { done: 5, owed: 0, gear: (process.env.GEAR ?? '').split(',').filter(Boolean) } } = {}) {
   const canvas = createCanvas(W, H), L = {}, wl = {}; let raf = null, now = 0, G = null; const errs = [], calls = { snd: 0 };
   Object.defineProperties(canvas, { clientWidth: { get: () => W }, clientHeight: { get: () => H } });
   canvas.addEventListener = (t, f) => (L[t] ??= []).push(f); canvas.setPointerCapture = () => {}; canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H });
@@ -17,5 +17,6 @@ export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../
   const shot = name => { ctx.__skip = false; ctx.__noop = 1; now += 1; const f = raf; raf = null; f(now); fs.writeFileSync(name, canvas.toBuffer('image/png')); };
   const tool = i => { const b = G.ui.find(b => b.id === i); ev('pointerdown', b.x + b.w / 2, b.y + b.h / 2); ev('pointerup', b.x + b.w / 2, b.y + b.h / 2); tick(4); };
   const api = { draw: false, makePlug: ctx.makePlug, get G() { return G; }, tick, ev, shot, tool, calls, H, W, key: k => wl.keydown.forEach(f => f({ key: k })) };
+  if (path) G.path = path; // 確認では、全部のレベルを開けておく。GEAR=tank,swab のように書くと、強化したことにする。null なら、初めて遊ぶ人と同じ
   return api;
 }
