@@ -3,7 +3,7 @@
 // node level3.mjs share 種,種,… 間引き   175通りの手順のうち、丸ごと抜ける割合を見る（間引き3なら3つに1つだけ流す）
 // 手順: L8/R8 その側の皮を8番目の節までこする  l4/r4 その側へ4滴  w2 2秒待つ
 //   <  >  ^ 左、右、真上へ引く  * 当たっているこぶに合わせて向きを変えながら引く。どれも、引っかかったら折れる前に離す。後ろに ! を付けると離さない
-import { boot } from './run.mjs'; import { OLD } from './old.mjs'; import fs from 'node:fs';
+import { boot } from './run.mjs'; import { gearOps } from './gearops.mjs'; import { OLD } from './old.mjs'; import fs from 'node:fs';
 export const solve = (plug, turn, plan, { max = 200, hz = 2.2, amp = 17, shots = '' } = {}) => {
   const b = boot({ dpr: shots ? 2 : 1 }), G = b.G, D = G.side, seats = [OLD[0], OLD[1]]; G.reset(seats.map((q, i) => ({ ...(i === turn ? plug : G.hook(1, i)), z: q.z, a: q.a })), 4); G.bag = (process.env.ITEM ?? '').split(',').filter(Boolean); b.tick(2); G.enter(G.above.items.find(i => i.plug === turn)); b.tick(50);
   let n = 0; const on = () => G.mode === 'side' && !G.turn && n < max * 60, step = k => { while (k-- > 0 && on()) { b.tick(); n++; } }, at = (x, y) => [D.OX + x * D.S, (y - D.cam) * D.S + 58], top = () => D.node.find(q => !q.gone), tool = t => { if (G.tool !== t) { b.tool(t); n += 4; } }, log = [];
@@ -16,7 +16,7 @@ export const solve = (plug, turn, plan, { max = 200, hz = 2.2, amp = 17, shots =
   const pull = (dir, brute) => { if (!on()) return; tool(2); const h = top(), had = D.node.filter(q => q.gone).length; let [x, y] = at(h.x, h.y - 16); b.ev('pointerdown', x, y - 30); step(2); b.ev('pointermove', x, y); step(8); let o = 0, lean = 0;
     for (let i = 0; i < 720 && on() && D.grab >= 0; i++) { const d = dir === '*' ? wants() : dir === '<' ? -1 : dir === '>' ? 1 : 0, q = D.node[D.grab]; lean += (d - lean) * .12; y = Math.max(90, y - 4); b.ev('pointermove', D.cx(q.y) * D.S + D.OX + lean * 62 * D.S, y); step(1); if (shots && i % 24 === 0) b.shot(`shots/${shots}-${log.length}-${String(i).padStart(3, 0)}.png`); if (D.outT && ++o > 40) break; if (!brute && D.caught?.bend > .3) break; }
     log.push(D.caught ? `${D.caught.i}:${D.caught.why}` : D.outT ? '抜' : '-'); b.ev('pointerup', x, y); step(20); return !on() || D.node.filter(q => q.gone).length > had; };
-  for (const op of plan.split(' ').filter(Boolean)) { const c = op[0], k = +op.slice(1); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op.length > 1 ? k : 17); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'C' || c === 'D') wipe(c === 'C' ? -1 : 1); if (c === 'A' || c === 'B') pinch(c === 'A' ? -1 : 1); if (c === 'p') pluck(); if (c === 'w') step(k * 60); if ('<>^*'.includes(c)) pull(c, op[1] === '!'); }
+  for (const op of plan.split(' ').filter(Boolean)) { const c = op[0], k = +op.slice(1); if (c === 'F' || c === 'H') gearOps({ b, G, D, on, step, at, tool })[c](); if (c === 'L' || c === 'R') rub(c === 'L' ? -1 : 1, op.length > 1 ? k : 17); if (c === 'l' || c === 'r') pour(c === 'l' ? -1 : 1, k); if (c === 'C' || c === 'D') wipe(c === 'C' ? -1 : 1); if (c === 'A' || c === 'B') pinch(c === 'A' ? -1 : 1); if (c === 'p') pluck(); if (c === 'w') step(k * 60); if ('<>^*'.includes(c)) pull(c, op[1] === '!'); }
   const plain = !on(); let g = 0; while (on()) if (!pull('*^<>'[g++ % 4], true) && g % 2 === 0) { rub(-1, 17, 6); rub(1, 17, 6); }
   const big = [...G.tray, ...G.fly.map(f => f.i)].filter(i => i.kind === 'big'); return { 終: G.mode !== 'side' || !!G.turn, 丸: big.length === 1 && big[0].whole, 秒: +(n / 60).toFixed(1), 数: big.length, 理由: G.broke, 引き: log.join(' '), 手順だけで: plain };
 };
@@ -26,6 +26,8 @@ export const NAIVE = ['^! ^! ^!', '<! <! <!', '>! >! >!', 'l3 r3 w3 *! *! *!', '
 export const PINCH = ['A B *! A B *!', 'A B ^! A B ^!', 'A *! A *! A *!', 'B *! B *! B *!', 'p *! p *! *!', 'A B p *! A B *!', 'L R p *! L R *!', 'l3 r3 w4 A B p *! A B *!'];
 // 綿棒を使って、考えずに済ませる引き方。C/D 左、右を綿棒でなでる
 export const WIPE = ['C D *! *! *!', 'L R C D *! L R *!', 'C D L R C D *! L R *!', 'L C *! L C *!', 'R D *! R D *!', 'L6 R6 C D L R C D ^! ^!', 'C D C D L R *!'];
+// 強化した道具で、考えずに済ませる引き方
+export const GEARED = ['F ^! F ^!', 'F *! *!', 'F l3 r3 w8 *!', 'l3 r3 w8 F ^!', 'H', 'l3 r3 w8 H'];
 export const RANDOM = (seed, k) => { let s = seed * 7919 + k * 104729 + 1; const R = () => (s = s * 16807 % 2147483647) / 2147483647; R(); return Array.from({ length: 3 + R() * 12 | 0 }, () => { const q = R(); return q < .4 ? 'LR'[R() * 2 | 0] + (1 + R() * 17 | 0) : q < .55 ? 'lr'[R() * 2 | 0] + (1 + R() * 6 | 0) : q < .6 ? 'w2' : '<>^'[R() * 3 | 0] + (R() < .5 ? '!' : ''); }).join(' '); };
 const PLANS = []; for (const wet of ['', 'l5', 'r5', 'L6 l5', 'R6 r5', 'L11 l5', 'R10 r5']) for (const pre of ['', 'L13', 'R10', 'R13', 'L13 R13']) for (const [a, b] of [['L15', 'R16'], ['R16', 'L15'], ['L', 'R'], ['L R', 'L R'], ['', '']]) PLANS.push([wet, pre, '*', a, '*', b, '*'].join(' ').replace(/ +/g, ' ').trim());
 const flip = p => p.replace(/[LRlr<>]/g, c => ({ L: 'R', R: 'L', l: 'r', r: 'l', '<': '>', '>': '<' })[c]), mirrored = p => p.bend[1][1] < 195;
