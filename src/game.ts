@@ -262,7 +262,7 @@ const reel = (() => {
       box = [0, 0, cv.width, cv.height]; const has = (k: number) => order.includes(k); let from = reuse && has(BODY) && fits(BODY) ? BODY : reuse && fits(BACK) ? BACK : -1;
       if (from < BACK && settled(BACK)) { keep(BACK); from = BACK; } if (from === BACK && has(BODY) && settled(BODY)) { keep(BODY); from = BODY; }
       const flat = order.map(k => k > from && k >= HEAD && k !== AIR && reuse && (fits(k) || settled(k) && (keep(k), true)));
-      if (!fresh && order.every(k => strips[k].live ? strips[k].box && strips[k].wasBox : !strips[k].wasLive)) { // 変わった段の、前と今がふれる範囲だけを塗る
+      if (!fresh && eq[0] && order.every(k => strips[k].live ? strips[k].box && strips[k].wasBox : !strips[k].wasLive)) { // 変わった段の、前と今がふれる範囲だけを塗る。BACK は画面の全部を塗るので、変わったら全部
         const b: Box = [1e9, 1e9, -1e9, -1e9], join = (q: Box) => { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[2]); b[3] = Math.max(b[3], q[3]); };
         order.forEach((k, i) => { const s = strips[k]; if (eq[i]) return; if (s.live) { join(s.box!); join(s.wasBox!); } else { reach(s.now, b); reach(s.shown, b); } }); box = trim(b);
       }
@@ -1349,7 +1349,7 @@ const daylight = (z: number, facing: number) => DIM + bright * .12 + fall(z - ca
 const lampAt = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => { const dx = lamp.x - x, dy = lamp.y - y, dz = lamp.z - z, d2 = dx * dx + dy * dy + dz * dz + 260; return lamp.k * Math.max(0, .25 + .75 * (dx * nx + dy * ny + dz * nz) / Math.sqrt(d2)) * 1.25 / (1 + d2 / 4600); };
 let odd = false, walled: number[] = [], last: { nx: number; ny: number; x0: number; y0: number; w: number; h: number } | null = null; // 重いときは、壁を1コマおきに塗る
 const PX = 230, LAY = 30, pad = document.createElement('canvas'); pad.width = pad.height = PX; const pg = pad.getContext('2d')!, img = pg.createImageData(PX, PX);
-const sight = new Uint16Array(PX * PX), px = [0, 0, 0], FINE = [.031, .406, .406, 1.156, .781, .031, 1.156, .781, -.156, .969, .219, -.156, .594, .594, .969, .219]; // sight: 点ごとに見えている深さ
+const room = new Float64Array(LAY + 1), sight = new Uint16Array(PX * PX), px = [0, 0, 0], FINE = [.031, .406, .406, 1.156, .781, .031, 1.156, .781, -.156, .969, .219, -.156, .594, .594, .969, .219]; // sight: 点ごとに見えている深さ、room: 深さごとの、中心からここまでの近さなら手前の輪にも全部入る、という近さの2乗
 const SHADE = [66, 45, 51], HOT = [255, 132, 126];
 const F10 = 14, tab = new Float64Array((LAY + 1) * F10); // 深さごとの [中心x, 中心y, 半径（画面）, 軸x, 軸y, 半径, 目からの深さ, 曲がりx, 曲がりy, 広がり, ふちの丸み, 明るさ, 手前のふちの陰, 奥の色]
 const paintWall = (x0: number, y0: number, w: number, h: number) => { // 穴の壁を小さい絵に1点ずつ塗り、引きのばす。壁の深さと向きから明るさを決めるので、筒に見える
@@ -1358,10 +1358,12 @@ const paintWall = (x0: number, y0: number, w: number, h: number) => { // 穴の�
   walled = key; inked(pad); const WALL = hex(deepTint('#f4b89d')), INNER = hex(deepTint('#e29a86')), WARM = hex(deepTint('#ffe9ce')), { sqrt, sin } = Math, cz = cam.z, dusk = 1 - bright * .45, wavy = .055 * (1 - bright), st = Math.max(sqrt(w * h / 11000), w / PX, h / PX), nx = Math.min(PX, Math.ceil(w / st)), ny = Math.min(PX, Math.ceil(h / st)), D = img.data, hot = Math.min(1, sore * .5 + pain * .25) * .5, base = DIM + bright * .12, lx = lamp.x, ly = lamp.y, lz = lamp.z - cam.z, lk = lamp.k * 1.25, [s0, s1, s2] = SHADE, [h0, h1, h2] = HOT, t = tab, W3 = F10 * LAY; last = { nx, ny, x0, y0, w: nx * st, h: ny * st };
   const zn = Math.max(0, cam.z - 300), zf = Math.min(END, cam.z + SEE + 60), mouth = 1 - smooth(0, 200, cam.z);
   for (let i = 0; i <= LAY; i++) { const z = zn + (zf - zn) * (i / LAY) ** 1.35, [ax, ay] = axis(z), q = at3(ax, ay, z), r = radius(z), z0 = Math.max(0, z - 30), [bx, by] = axis(z0 + 60), [cx, cy] = axis(z0), d = z - cam.z; t.set([q.x, q.y, r * q.s, ax, ay, r, d, (bx - cx) / 60, (by - cy) / 60, (radius(Math.min(END, z0 + 60)) - radius(z0)) / 60, (1 - smooth(0, 34, z)) * .9, fall(d), mouth * .4 * smooth(4, 60, z) * (1 - smooth(70, 230, z)), smooth(0, 260, d)], i * F10); }
-  const dist = (o: number, x: number, y: number) => { const a = x - t[o], b = y - t[o + 1]; return a * a + b * b - t[o + 2] * t[o + 2]; }, rim = cam.z >= 300 ? 1e9 : t[2] * 1.05; let a = 0, deep = 0;
+  const dist = (o: number, x: number, y: number) => { const a = x - t[o], b = y - t[o + 1]; return a * a + b * b - t[o + 2] * t[o + 2]; }, rim = cam.z >= 300 ? 1e9 : t[2] * 1.05; let a = 0, deep = 0, first = 0;
+  for (let i = 0; i <= LAY; i++) { const o = i * F10; let q = 1e9; for (let k = 0; k <= o; k += F10) q = Math.min(q, t[k + 2] - Math.hypot(t[k] - t[o], t[k + 1] - t[o + 1])); q -= 1e-6; room[i] = q > 0 ? q * q : -1; }
+  const within = (o: number, x: number, y: number) => { const a = x - t[o], b = y - t[o + 1]; return a * a + b * b < room[o / F10]; };
   const dot = (x: number, y: number) => { // 1点の色を px に入れる。穴の外なら false
     const ex = x - t[0], ey = y - t[1]; if (ex * ex + ey * ey > rim * rim) return false;
-    a = 0; while (a < W3 && dist(a, x, y) < 0) a += F10; if (dist(a, x, y) >= 0) a = Math.max(0, a - F10); // 手前から探す。曲がった所では、手前の壁が奥を隠す
+    a = first; while (a > 0 && !within(a - F10, x, y)) a -= F10; while (a < W3 && dist(a, x, y) < 0) a += F10; first = a; if (dist(a, x, y) >= 0) a = Math.max(0, a - F10); // 手前から探す。曲がった所では、手前の壁が奥を隠す。隣の点の深さまでの輪に全部入っていれば、そこから探して答えは同じ
     let A = a, B = a + F10, k = 1, floor = 0; deep = a; if (a >= W3) { A = W3 - F10; B = W3; const u = x - t[B], v = y - t[B + 1]; floor = 1 - sqrt(u * u + v * v) / t[B + 2]; } else { const u = x - t[A], v = y - t[A + 1], e = x - t[B], f = y - t[B + 1], p = sqrt(u * u + v * v) - t[A + 2], q = sqrt(e * e + f * f) - t[B + 2]; k = p / (p - q); if (!(k > 0)) k = 0; else if (k > 1) k = 1; }
     const at = (n: number) => t[A + n] + (t[B + n] - t[A + n]) * k; let u = x - at(0), v = y - at(1); const r = sqrt(u * u + v * v) || 1; u /= r; v /= r; const z = at(6), w = at(5);
     let nz = (at(7) * u + at(8) * v + at(9)) * 2.6 - at(10); if (nz > .5) nz = .5; else if (nz < -.95) nz = -.95; const facing = u * .46 + v * .6 - nz * .6; let un = (-u * .62 - v * .78 - .1) / .85; un = un < 0 ? 0 : un > 1 ? 1 : un * un * (3 - 2 * un);
