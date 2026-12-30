@@ -41,14 +41,21 @@ interface ItemBase {
 }
 interface Flake extends ItemBase { kind: 'flake' }
 interface Big extends ItemBase { kind: 'big'; plug: number; sec?: Section }
-type Item = Flake | Big;
+type Item = Flake | Big | Sheet;
+
+// ── 壁の正面（薄いもの） ─────────────────────────────────
+interface FilmSpec { at: number[]; size: number[]; ends: number; dots: number; seams: number } // まん中、半径、浮いた端の数、ねばる粒の数、裂けやすいすじの数
+interface Cell { x: number; y: number; hp: number; skin: number; dot: boolean; seam: boolean; wet: number; tick: number; near: Cell[]; under?: boolean; pull?: number } // 膜の点。hp: 壁へのくっつき、skin: 耳かきでこそげるまで、under: 上に別の膜がある
+interface Film { x: number; y: number; w: number; h: number; cells: Cell[]; ends: { x: number; y: number; nx: number; ny: number; cell: Cell; t: number }[]; dots: { x: number; y: number; r: number; k: number }[]; seams: { o: number; p: number }[]; way: number[]; rim: Pt[]; full: number; front: HTMLCanvasElement; back: HTMLCanvasElement } // way: すじの向き、full: 初めの点の数
+interface Sheet extends ItemBase { kind: 'sheet'; spec: FilmSpec[]; seed: number; films?: Film[]; tank?: number } // 上から見た、薄いもの。重なった膜は合わせて1つ
+interface FilmPiece { kind: 'film'; img: HTMLCanvasElement; mm2: number; w: number; h: number; ox: number; oy: number; r: number; whole: boolean; slot?: number } // 取れた膜。ox, oy: 絵のまん中からのずれ
 
 // ── 取れたもの ──────────────────────────────────────
 type PieceNode = WaxNode & { step: number; link: WaxLink };
 interface Piece { // 大物か、そのかけら。whole: まるごと、grade: 大きさ（0〜2）、mm: 長さ
   kind: 'big'; ns: PieceNode[]; len: number; r: number; sag: number; area: number; mm: number; whole: boolean; grade: number; type?: string; slot?: number; flat?: PieceNode[];
 }
-type Got = Piece | Flake;
+type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
 
 // ── 画面と入力 ──────────────────────────────────────
@@ -56,7 +63,7 @@ type ButtonId = 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | `lv${numb
 interface Button { id: ButtonId; x: number; y: number; w: number; h: number }
 interface Finger { id: number; x: number; y: number; mouse: boolean; up: number; dead?: boolean }
 type Spot = { x: number; y: number; s: number; r: number };
-interface Turn { i: Big; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
+interface Turn { i: Big | Sheet; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
 
 // 確認用のスクリプト（test/）が、中を見るために置く入り口
 declare var __earTest: ((game: object) => void) | undefined;

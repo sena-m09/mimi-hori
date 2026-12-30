@@ -1,7 +1,7 @@
 // src/game.ts から作ったもの。直すときは src/game.ts を直して npm run build
 {
-// ミミホリ — 暗い耳の穴を奥へ進み、見つけた大物は断面で抜く試作。レベル3まで
-// 上から: 調整用の数字 / 中身の並び / 共通 / 音 / 断面（side） / 上から（above） / 切り替わり / 画面の部品 / 入力
+// ミミホリ — 暗い耳の穴を奥へ進み、見つけた大物は断面で抜く試作。レベル4まで
+// 上から: 調整用の数字 / 中身の並び / 共通 / 音 / 断面（side） / 上から（above） / 壁の正面（film） / 切り替わり / 画面の部品 / 入力
 // 断面と上からは、それぞれ自分の座標と動きを持つ。どちらを動かすかは mode と turn が決める
 // ── 調整用の数字（手触りはここで変える） ─────────────────────────
 const SIDE = { // 断面。大物を抜く手応え
@@ -35,16 +35,25 @@ const ABOVE = { // 上から。奥へ進みながら、小さいものを取る
   spill: 1250, room: 3, suck: .75, suckWet: 4, suckLoose: 9,       // 運んでいてこぼす速さ、耳かきに乗る数、吸引の効き（乾いたもの、ぬれたもの、はがれたもの）
   drop: .3, dwell: .3,                                             // 1滴のぬれ具合、指を置いたまま大物にふれて断面へ移るまでの秒数
 };
+const SHEET = { // 壁の正面。薄いものをめくる手応え
+  peel: 1, dot: .09, under: .05,           // つっぱり1pxあたり、1秒にはがれる量。ねばる粒、上に別の膜がのっている所での効き
+  limit: 28, wetLimit: 1.3, tearT: .1,       // 破れるつっぱり（px）、ぬれているときの伸び、つっぱり続けて破れるまでの秒数
+  seam: .07, seamLimit: .36,                 // すじを横切るときの、はがれる効きと、破れにくさ
+  warn: .55, grab: 36, loose: 22,            // つっぱりを知らせ始める割合、端をつまめる距離、浮いた端の広さ
+  drop: 24, soak: .6,                        // 1滴が広がる半径、しみる量
+  scoop: 15, scrape: 2.2, scrapeWet: 7, scrap: 20, dust: 8, // 耳かきでこそげる広さ、速さ（乾いた所、ぬれた所）、粉いくつで1つに数えるか、その大きさ
+  step: 9, crumbs: 5, mm: .042,              // 点の間隔、これより小さい残りは粉になって落ちる、1pxのミリ
+};
 const TURN = { into: .55, back: .5 };                              // 上からと断面が切り替わる秒数
 
 // ── 中身の並び ─────────────────────────────────────────
 // 大物の場所。z: 上から進んだときの深さ、a: 上から見て寄っている向き。形は遊ぶたびに変わり、plugs.js の makePlug が種（数）から作る
-const SEATS = [{ z: 396, a: -2.3 }, { z: 892, a: -.62 }, { z: 1484, a: 2.5 }], SEATS3 = [{ z: 560, a: -2.3 }, { z: 1330, a: -.62 }]; let PLUGS               = [];
+const SEATS = [{ z: 396, a: -2.3 }, { z: 892, a: -.62 }, { z: 1484, a: 2.5 }], SEATS4 = [{ z: 700, a: -2.3 }, { z: 1300, a: -.62 }], SEATS3 = [{ z: 560, a: -2.3 }, { z: 1330, a: -.62 }]; let PLUGS               = [];
 // レベル2の大物。しかけをその場で作ると解けないものが混ざるので、test/level2.mjs で流して合格した種だけを並べる
 const KNOTS = [[1, 2, 7, 8, 11, 13, 14, 17, 18, 19, 21, 22], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], [303, 304, 307, 310, 316, 502, 504, 505, 507, 512, 513, 710, 711, 713, 715]], knot = (seed        , i        ) => makePlug(seed, i, { weave: i, size: i ? 1 : 0 });
 // レベル3の大物。同じように、test/level3.mjs で流して合格した種だけを並べる
 const HOOKS = [Array.from({ length: 20 }, (_, i) => i + 1), [7, 11, 12, 52, 53, 56, 106, 112, 118, 153, 155, 161, 164, 167]], hook = (seed        , i        ) => makePlug(seed, i, { bend: i, size: i });
-const deal = (seed        )               => { const r = rnd(seed % 2147483646 + 1); r(); const one = (a          ) => a[r() * a.length | 0]; return rule().seats.map((seat, i) => ({ ...(level === 2 ? knot(one(KNOTS[i]), i) : level === 3 ? hook(one(HOOKS[i]), i) : makePlug(seed, i)), ...seat })); };
+const deal = (seed        )               => { const r = rnd(seed % 2147483646 + 1); r(); const one = (a          ) => a[r() * a.length | 0]; return rule().seats.map((seat, i) => ({ ...(level === 2 ? knot(one(KNOTS[i]), i) : level === 3 ? hook(one(HOOKS[i]), i) : makePlug(seed, level === 4 ? i + 1 : i)), ...seat })); };
 const MM = .068, SIZES = ['', '大きい！', 'とんでもなく大きい！']; // 断面の長さを、見せる長さ（mm）に直す
 // 小さいもの [向き, 深さ, 大きさ]。向きは右が0で時計回り。輪に並ぶと歯のように見えるので、片寄せて、大きさも散らす。16より大きいものは、雑にこすると割れる
 const FLAKES = [[1.9, 36, 13], [.5, 98, 11], [2.85, 196, 21], [1.2, 262, 10], // 1つ目の大物まで
@@ -52,8 +61,13 @@ const FLAKES = [[1.9, 36, 13], [.5, 98, 11], [2.85, 196, 21], [1.2, 262, 10], //
   [-.35, 1196, 11], [2.6, 1246, 26], [1.1, 1316, 13], [-2.8, 1360, 20], [.4, 1374, 10]]; // 3つ目まで
 const FLAKES2 = [[.8, 60, 14], [2.6, 150, 22], [1.5, 250, 11], [2.9, 660, 12], [.4, 720, 20], [1.8, 800, 13], [2.3, 1220, 25], [.6, 1350, 12]];
 const FLAKES3 = [[2.4, 70, 12], [.7, 160, 23], [1.7, 290, 11], [2.7, 420, 14], [.3, 830, 12], [2.1, 930, 25], [1.2, 1080, 10], [2.8, 1190, 15]];
-// レベル。seats: 大物の場所、tank: 液の量（滴）。大物を1つ取るたびに満タンに戻る。tune: SIDE から変える数字。レベル2は、断面だけだったころのレベル2の数字
-const LEVELS                                                                                                                       = [{ name: 'はじめての耳', seats: SEATS, tank: 20, flakes: FLAKES }, { name: '乾きとねばり', seats: SEATS, tank: 13, flakes: FLAKES2, tune: { gooMelt: .75, pass: .22, flat: .9 } }, { name: '曲がり角', seats: SEATS3, tank: 6, flakes: FLAKES3, tune: { flat: .9 } }];
+const FLAKES4 = [[2.5, 60, 13], [.7, 190, 20], [1.9, 480, 12], [.3, 890, 21], [2.6, 1090, 12], [1.6, 1500, 14]];
+// 薄いもの。a と z は上からの場所。films は、あとに書いたものが上にのる
+const SHEETS                                                = [{ a: 1.5, z: 330, films: [{ at: [0, 0], size: [88, 70], ends: 1, dots: 0, seams: 0 }] },
+  { a: 1.7, z: 990, films: [{ at: [0, -6], size: [122, 104], ends: 2, dots: 4, seams: 2 }] },
+  { a: 1.35, z: 1640, films: [{ at: [-34, 56], size: [108, 92], ends: 1, dots: 3, seams: 0 }, { at: [30, -62], size: [112, 90], ends: 2, dots: 3, seams: 2 }] }];
+// レベル。sheets: 薄いもの、filmTank: 薄いもの1か所ごとの液の量（書かなければ、大物と同じ残りを使う）、seats: 大物の場所、tank: 液の量（滴）。大物を1つ取るたびに満タンに戻る。tune: SIDE から変える数字。レベル2は、断面だけだったころのレベル2の数字
+const LEVELS                                                                                                                                                                  = [{ name: 'はじめての耳', seats: SEATS, tank: 20, flakes: FLAKES }, { name: '乾きとねばり', seats: SEATS, tank: 13, flakes: FLAKES2, tune: { gooMelt: .75, pass: .22, flat: .9 } }, { name: '曲がり角', seats: SEATS3, tank: 6, flakes: FLAKES3, tune: { flat: .9 } }, { name: '薄い膜', seats: SEATS4, tank: 13, filmTank: 6, sheets: SHEETS, flakes: FLAKES4 }];
 let level = 1, tank = 0; const rule = () => LEVELS[level - 1];
 
 // ── 共通 ─────────────────────────────────────────────
@@ -62,17 +76,18 @@ const smooth = (a        , b        , v        ) => { v = clamp((v - a) / (b - a
 const TAU = Math.PI * 2, wrap = (a        ) => a - TAU * Math.round(a / TAU);
 const rnd = (seed        )       => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let mode                   = 'above', turn              = null, tool = 1, phase                 = 'play', clock = 0, endT = 0, lag = 16; // mode: いま動かしている見え方、turn: 切り替わりの途中、lag: 1コマにかかった時間（ミリ秒）
+let mode                            = 'above', turn              = null, tool = 1, phase                 = 'play', clock = 0, endT = 0, lag = 16; // mode: いま動かしている見え方、turn: 切り替わりの途中、lag: 1コマにかかった時間（ミリ秒）
 let tray       , fly          , tornAll        , winces        , broke      = '', slow = 0, hold = 0, hint = '', hintT = 0, nudge = -1, nudgeT = 0, finger                = null;
 const live = document.getElementById('live') ;
 const say = (s        , t = 3.2) => { hint = s; hintT = s ? t : 0; if (s) live.textContent = s; };
 const dry = () => { if (hintT <= 0) say('液を使い切った。次の大物までは、こすって、引いて取る', 3); };
-// 点。大きさ（mm²）に、大物は長さ（mm）を、小さいものは40をかける。割ると減るので、割って個数を増やしても得にならない
-const points = (i     ) => Math.round((i.kind === 'big' ? i.area * MM * MM * i.mm : Math.PI * (i.r * MM) ** 2 * 40) / 10) * 10, yen = (n        ) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+// 点。大きさ（mm²）に、大物は長さ（mm）を、小さいものは40をかける。薄いものは、大きさの1.5乗に8をかける。割ると減るので、割って個数を増やしても得にならない
+const points = (i     ) => Math.round((i.kind === 'film' ? i.mm2 ** 1.5 * 8 : i.kind === 'big' ? i.area * MM * MM * i.mm : Math.PI * (i.r * MM) ** 2 * 40) / 10) * 10, yen = (n        ) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 const HIGH = 'mimihori.high'; let gains                                                   = [], beat = false; // gains: 取った所に出す点、beat: 今回、そのレベルの最高点をこえた
 const highs                         = (() => { try { const o = JSON.parse(localStorage.getItem(HIGH) ) ?? {}; return Object.fromEntries(Object.entries(o).filter(([, v]) => Number.isFinite(v)))                          ; } catch { return {}; } })();
 const total = () => tray.reduce((a, i) => a + points(i), 0), settle = () => { const n = total(), was = highs[level] ?? 0; beat = n > was && was > 0; if (n > was) { highs[level] = n; try { localStorage.setItem(HIGH, JSON.stringify(highs)); } catch {} } };
-const toTray = (i     , x        , y        ) => { if (!(i         ).whole) gains.push({ x: clamp(x, 40, W - 40), y: Math.max(y, 90), t: 0, s: `+${yen(points(i))}` }); i.slot = [...tray, ...fly.map(f => f.i)].filter(o => (o.kind === 'big') === (i.kind === 'big')).length; fly.push({ i, t: 0, x, y, wait: (i         ).whole ? present(i         ) : 0 }); }; // 取れたものが、ティッシュへ飛んでいく
+const hero = (i     ) => i.kind === 'big' && i.whole; // まるごと抜けた大物。大きく見せる
+const toTray = (i     , x        , y        ) => { if (!hero(i)) gains.push({ x: clamp(x, 40, W - 40), y: Math.max(y, 90), t: 0, s: `${i.kind === 'film' && i.whole ? '1枚のまま ' : ''}+${yen(points(i))}` }); i.slot = [...tray, ...fly.map(f => f.i)].filter(o => (o.kind === 'flake') === (i.kind === 'flake')).length; fly.push({ i, t: 0, x, y, wait: hero(i) ? present(i         ) : 0 }); }; // 取れたものが、ティッシュへ飛んでいく
 
 // 大物がまるごと取れたら、ティッシュに置いて長さを見せる。これまでで一番長いものは、この端末にだけ残す
 const KEY = 'mimihori.longest'; let show                                                             = null, fresh = false, best = (() => { try { return Math.max(0, Math.min(999, +localStorage.getItem(KEY)  || 0)); } catch { return 0; } })(), mark = best; // mark: この回を始めたときの記録、fresh: 今回、それをこえた
@@ -142,6 +157,8 @@ const snd = (() => {
     step: () => hit(190, 1.1, .22, .1, 'lowpass'), found() { tone(196, 262, .16, .3); tone(294, 0, .07, .5, .12); }, // 1歩進む、大物が明かりに入る
     creak(p        ) { const f = lerp(210, 520, p) * (.85 + Math.random() * .3); hit(f * 3, 9, .35 + p * .35, .05, 'bandpass', f * 4.2); tone(f, f * 1.35, .1 + p * .16, .07, 0, 'triangle'); }, // こぶが引っかかって、しなる
     over() { hit(900, 3, .6, .05, 'bandpass', 380); tone(210, 120, .4, .09); }, // こぶが出っぱりを越えた
+    peri: (k        ) => hit(2600 + Math.random() * 2200 + k * 1600, 7, .16 + k * .14, .018), dot() { hit(900, 3, .6, .06, 'bandpass', 2400); tone(300, 520, .16, .07); }, strain: (k        ) => hit(900 + k * 900, 9, .22 + k * .25, .04, 'bandpass', 1500 + k * 900), // 膜がはがれる、粒が外れる、つっぱる
+    rip() { hit(1500, .8, .9, .2, 'bandpass', 5200); hit(700, 1.4, .5, .12, 'bandpass', 300, .03); }, pinch() { hit(3000, 6, .3, .02); tone(700, 520, .1, .04); }, miss: () => hit(500, 2, .25, .04), lifted(whole         ) { hit(1300, 1.2, .7, .14, 'bandpass', 4200); tone(420, 1250, .3, .12); if (whole) [523, 659, 784].forEach((f, i) => tone(f, 0, .1, .5, .06 + i * .07)); }, // 破れる、つまむ、つまめない、膜が取れた
     set() { tone(170, 90, .5, .12); hit(500, 1, .4, .06, 'lowpass'); }, pick: () => tone(440, 560, .09, .05),
   };
 })();
@@ -605,7 +622,7 @@ let walk = 0, trip                                                            = 
 const make = (kind              , a        , z        , r        , rand      , more         ) => ({ id: uid++, kind, a, z, r, len: 0, hp: [1, 1], wet: 0, loose: false, where: 'wall', hurt: 0, wob: 0, wobV: 0, fall: 1, z0: z, lift: 0, found: false, spin: rand() * TAU, lump: Array.from({ length: 9 }, () => rand() * 2 - 1), ...more })        ;
 const look = (z        ) => { cam.z = z; [cam.x, cam.y] = axis(z); };
 const reset = () => {
-  const r = rnd(97); uid = 0; items = [...rule().flakes.map(([a, z, q]) => make('flake', a, z, q, r)), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; trip = null; look(0);
+  const r = rnd(97); uid = 0; items = [...rule().flakes.map(([a, z, q]) => make('flake', a, z, q, r)), ...(rule().sheets ?? []).map(q => make('sheet', q.a, q.z, 40, r, { spec: q.films, seed: Math.random() * 1e8 | 0 })), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; trip = null; look(0);
   pain = sore = clench = fv = eff = tr = puff = shake = glow = bright = veil = spillT = dwellT = fresh = walk = peekT = 0; clenchT = 9; zoom = .8; touched = walked = false; lamp = { x: 0, y: 0, z: -30, k: .5 };
   tip = { sx: OX + 46 * S, sy: OY + 158 * S, tx: 0, ty: 0, x: 40, y: 150, z: -46, on: false }              ; tip.tx = tip.lx = tip.sx; tip.ty = tip.ly = tip.sy;
 };
@@ -620,7 +637,7 @@ const spark = (x        , y        , z        , n        , pow        , c = '#ff
 const ring = (x        , y        , z        , r        , d = .4, c         ) => rings.push({ x, y, z, t: 0, d, r, c });
 const spot = (a        , z        , inn = 8)                           => { const [x, y] = axis(z), r = wall(a, z) - inn; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z]; };
 const depthOf = (i      ) => lerp(i.z0, i.z, smooth(0, 1, i.fall));
-const place = (i      ) => { const z = depthOf(i); return spot(i.a, z, i.kind === 'big' ? Math.min(radius(z) - 3, i.r + 6) : i.r * (.42 + .3 * i.lift)); }; // 大物は穴をほとんどふさぎ、片側に寄っている
+const place = (i      ) => { const z = depthOf(i); return spot(i.a, z, i.kind === 'big' ? Math.min(radius(z) - 3, i.r + 6) : i.kind === 'sheet' ? 2 : i.r * (.42 + .3 * i.lift)); }; // 大物は穴をほとんどふさぎ、片側に寄っている
 const seen = (i      ) => { const q = at3(...place(i)); return { ...q, r: i.r * q.s }; }; // 画面での位置と大きさ
 const wallAt = (sx        , sy        ) => { let lo = cam.z, hi = Math.min(END, cam.z + SEE); const out = (z        ) => { const [x, y] = axis(z), q = at3(x, y, z); return Math.hypot(sx - q.x, sy - q.y) - wall(Math.atan2(sy - q.y, sx - q.x), z) * q.s; }; if (out(hi) < 0) return hi; if (out(lo) > 0) return -1; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (out(m) < 0) lo = m; else hi = m; } return lo; }; // 画面のその点に見えている壁の深さ。手前すぎて見えない所は -1
 const rimR = () => radius(cam.z) * Z, outside = () => Math.hypot(tip.sx - OX, tip.sy - OY) > rimR() * .97; // 目のある所の輪。ここより外へ運ぶと、取れたことになる
@@ -637,9 +654,9 @@ const load = (i      ) => i.r > 16 ? 3 : 1, scoop = (i      ) => { if (held().re
 const wear = (i      , v        ) => { i.hp[0] = i.hp[1] = Math.max(0, i.hp[0] - v * Math.min(1, (13 / i.r) ** 2)); if (i.hp[0] <= 0 && !i.loose) { i.loose = true; i.wobV += 9; snd.peel(i.r > 16); } return i.hp[0] <= 0; };
 
 const contact = (reachPx        , x = tip.sx, y = tip.sy) => { // 道具の先がふれているもの。手前にあるものが先
-  let best                                           = null; for (const i of reachable()) { if (i.fall < .8) continue; const q = seen(i), d = Math.hypot(x - q.x, y - q.y) - Math.max(q.r * (i.kind === 'big' ? .92 : 1), 11 * S) - (i.kind === 'big' ? 0 : reachPx * S) - (i === on ? 9 * S : 0); if (d < 0 && (!best || i.z < best.z - 25 || (i.z < best.z + 25 && d < best.d))) best = { i, d, z: i.z }; } return (best                      )?.i ?? null;
+  let best                                           = null; for (const i of reachable()) { if (i.fall < .8 || i.kind === 'sheet' && i.z - cam.z < -120) continue; const q = seen(i), d = Math.hypot(x - q.x, y - q.y) - Math.max(q.r * (i.kind === 'big' ? .92 : 1), 11 * S) - (i.kind === 'big' ? 0 : reachPx * S) - (i === on ? 9 * S : 0); if (d < 0 && (!best || i.z < best.z - 25 || (i.z < best.z + 25 && d < best.d))) best = { i, d, z: i.z }; } return (best                      )?.i ?? null;
 };
-const meet = (i     , dt        ) => { // 大物にふれたら、断面へ。かけらを取る途中でかすっただけなら移らない
+const meet = (i             , dt        ) => { // 大物にふれたら、断面へ。かけらを取る途中でかすっただけなら移らない
   if (held().length) { tellOnce('full', '先に、乗っているものを外へ出す'); return; }
   dwellT += dt; if (fresh > 0 || dwellT > T.dwell) enter(i);
 };
@@ -649,7 +666,7 @@ const pick = (dt        ) => { // 耳かき。ふれてやさしく動かすと�
   on = tip.on && clenchT >= T.shut ? contact(5) : null; if (!tip.on || clenchT < T.shut || deep < 0 && !on) { on = null; snd.loop('scrape', 0); return false; }
   if (carry.length) { spillT = fv > T.spill ? spillT + dt : 0; if (spillT > .06) { spillT = 0; for (const i of carry) sink(i, 50); snd.poro(); say('こぼれた。ゆっくり運ぶ', 2.2); return false; } }
   tr += fv * dt; const rude = smooth(...T.rough                    , fv); eff = smooth(...T.gentle                    , fv) * lerp(1, T.roughEff, rude);
-  if (on?.kind === 'big') { meet(on, dt); snd.loop('scrape', 0); return false; } dwellT = 0; const lit = deep >= 0 && deep - cam.z < T.light;
+  if (on && on.kind !== 'flake') { meet(on, dt); snd.loop('scrape', 0); return false; } dwellT = 0; const lit = deep >= 0 && deep - cam.z < T.light;
   if (on) {
     const i = on, good = eff > .6, p = place(i); if (i.loose) { if (fv > 14) scoop(i); } else if (wear(i, eff * T.scoop * (i.wet > .3 ? T.scoopWet : 1) * dt)) scoop(i);
     if (i.where === 'wall') { i.hurt += dt * rude * T.chip; if (i.hurt >= 1) chipOff(i); } scr = good ? .35 : clamp(fv / 900, 0, 1);
@@ -660,16 +677,16 @@ const pick = (dt        ) => { // 耳かき。ふれてやさしく動かすと�
 };
 const suck = (dt        ) => { // 吸引。かけらは吸い取り、大物にふれたら断面へ
   if (!tip.on || clenchT < T.shut) { on = null; return; }
-  on = contact(12); if (!on) { dwellT = 0; return; } const i = on; if (i.kind === 'big') { meet(i, dt); return; } dwellT = 0;
+  on = contact(12); if (!on) { dwellT = 0; return; } const i = on; if (i.kind !== 'flake') { meet(i, dt); return; } dwellT = 0;
   i.wobV += (Math.random() - .5) * 3; if (Math.random() < dt * 20) snd.tick(.8); if (wear(i, (i.loose ? T.suckLoose : i.wet > .3 ? T.suckWet : T.suck) * dt)) { snd.out(); deliver(i, tip.sx, tip.sy); on = null; }
 };
 const pour = (dt        ) => { // 液。かけらはぬれて吸いやすくなる。大物にふれたら断面へ
-  const i = contact(6); if (i?.kind === 'big') { meet(i, dt); if (turn) return; } else dwellT = 0; if (tank <= 0) { dry(); return; } tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; tank--; drops.push({ sx: tip.sx, sy: tip.sy, z: cam.z - 58, v: 60 }); }
+  const i = contact(6); if (i && i.kind !== 'flake') { meet(i, dt); if (turn) return; } else dwellT = 0; if (tank <= 0) { dry(); return; } tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; tank--; drops.push({ sx: tip.sx, sy: tip.sy, z: cam.z - 58, v: 60 }); }
 };
 
 // 進む。「奥へ」を1回押すと、次に何かが見える所まで進んで、自分で止まる
-const ahead = () => { const far = limit(); if (far - cam.z < 3) return null; const i = rest().filter(i => i.kind === 'flake' && i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; return i && i.z - T.ahead < far ? Math.max(cam.z + 40, i.z - T.ahead) : far; }; // 次に止まる所
-const behind = () => { const i = rest().filter(i => i.kind === 'flake' && i.z < cam.z + 8).sort((a, b) => b.z - a.z)[0]; return i ? Math.max(0, i.z - T.ahead) : null; }; // 手前に残したものの所
+const ahead = () => { const far = limit(); if (far - cam.z < 3) return null; const i = rest().filter(i => i.kind !== 'big' && i.z > cam.z + T.here).sort((a, b) => a.z - b.z)[0]; return i && i.z - T.ahead < far ? Math.max(cam.z + 40, i.z - T.ahead) : far; }; // 次に止まる所
+const behind = () => { const i = rest().filter(i => i.kind !== 'big' && i.z < cam.z + (i.kind === 'sheet' ? 40 : 8)).sort((a, b) => b.z - a.z)[0]; return i ? Math.max(0, i.z - T.ahead) : null; }; // 手前に残したものの所
 const blocked = () => !!next() && limit() - cam.z < 3;
 const depart = (to               ) => { if (to === null || Math.abs(to - cam.z) < 1) return; for (const i of held()) deliver(i, tip.sx, tip.sy); on = null; peekT = 0; walk = Math.sign(to - cam.z); trip = { from: cam.z, to, t: 0, d: calm ? .3 : clamp(Math.abs(to - cam.z) / T.pace, .8, 2.6) }; };
 const stroll = (dt        ) => {
@@ -678,7 +695,7 @@ const stroll = (dt        ) => {
     trip.t = Math.min(1, trip.t + dt / trip.d); const k = trip.t * trip.t * (3 - 2 * trip.t), was = Math.floor(cam.z / 62); look(calm ? trip.t < .5 ? trip.from : trip.to : lerp(trip.from, trip.to, k)); veil = calm ? .85 * (1 - Math.abs(trip.t * 2 - 1)) : 0;
     if (!calm && Math.floor(cam.z / 62) !== was) snd.step(); if (trip.t >= 1) { const fwd = walk > 0; trip = null; walk = veil = 0; if (fwd && blocked()) { ring(...place(next()), 70, .5); buzz(14); snd.grip(); say('大物が道をふさいでいる。ふれて抜く', 3.4); } }
   }
-  for (const i of rest()) { const d = i.z - cam.z; if (!i.found && d < T.light && d > -90) { i.found = true; if (i.kind === 'big' && !told['b' + i.id]) { told['b' + i.id] = 1; snd.found(); } } else if (i.kind === 'big' && i === next() && d < 330 && !told['s' + i.id]) { told['s' + i.id] = 1; if (cam.z > 1) say('奥に、何かいる', 2.4); } }
+  for (const i of rest()) { const d = i.z - cam.z; if (!i.found && d < T.light && d > -90) { i.found = true; if (i.kind === 'big' && !told['b' + i.id]) { told['b' + i.id] = 1; snd.found(); } if (i.kind === 'sheet') { snd.found(); say('壁に、薄いものが貼りついている。ふれて、近づく', 3.4); } } else if (i.kind === 'big' && i === next() && d < 330 && !told['s' + i.id]) { told['s' + i.id] = 1; if (cam.z > 1) say('奥に、何かいる', 2.4); } }
 };
 
 const step = (dt        ) => {
@@ -687,7 +704,7 @@ const step = (dt        ) => {
   if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = 0; trip = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = .86; bits = []; sparks = []; rings = []; } }
   idle = tip.on ? 0 : idle + dt; if (walk || idle > .6 && !turn) { const k = Math.min(1, dt * (walk ? 10 : 5)); tip.sx += (OX + 96 * S - tip.sx) * k; tip.sy += (OY + 150 * S - tip.sy) * k; } // 進むあいだと、手を離したあとは、道具を手前に引いておく
   else if (tool === 1 && clenchT < T.shut && tip.on) { const a = Math.atan2(tip.ty - OY, tip.tx - OX), r = Math.max(rimR() * 1.05, Math.hypot(tip.tx - OX, tip.ty - OY)), k = Math.min(1, dt * 30); tip.sx += (OX + Math.cos(a) * r - tip.sx) * k; tip.sy += (OY + Math.sin(a) * r - tip.sy) * k; } else { const k = Math.min(1, dt * 48); tip.sx += (tip.tx - tip.sx) * k; tip.sy += (tip.ty - tip.sy) * k; }
-  let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool === 1) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on) pour(dt); if (tool === 2) suck(dt); } }
+  let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool === 1 || tool === 3) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on) pour(dt); if (tool === 2) suck(dt); } }
   if (!hurting) pain = Math.max(0, pain - dt * T.calmDown); snd.loop('slide', 0); snd.loop('suck', tool === 2 && tip.on && !walk && phase === 'play' && !turn ? .16 : 0, 380);
   for (const i of items) { i.wobV += (-i.wob * 700 - i.wobV * 11) * dt; i.wob += i.wobV * dt; i.fall = Math.min(1, i.fall + dt * 2.6); if (i.pop !== undefined) i.pop = Math.min(1, i.pop + dt * 5); if (i.kind === 'flake') i.lift += ((i.loose ? 1 : 1 - i.hp[0]) - i.lift) * Math.min(1, dt * 12); }
   for (const d of drops) { d.v += 900 * dt; d.z += d.v * dt; const z = wallAt(d.sx, d.sy), hit = z < 0 ? null : reachable().filter(i => { const q = seen(i); return Math.hypot(d.sx - q.x, d.sy - q.y) < q.r + 12 * S; }).sort((a, b) => a.z - b.z)[0], land = z < 0 ? cam.z : hit ? hit.z - 10 : Math.min(z, cam.z + 330);
@@ -771,18 +788,18 @@ const drawHole = () => {
 
 const DUSK = '#8a5c4a', NIGHT = '#4b343b'; let fog = 0; // fog: 暗がりにとけこむ量
 const HUE                           = { flake: ['#f8df9f', '#eec574', '#c98f45'], a: ['#eec06c', '#d99a42', '#a9702f'], b: ['#f6d592', '#e3b25e', '#b37f36'], c: ['#e8b264', '#d08a3c', '#9e6228'], e: ['#fbe6b0', '#ecca7c', '#bd9145'], mix: ['#fbe9bd', '#ecd096', '#b98f4e'] }; // 明るい面、地、厚み。大物は断面と同じ色
-const hueOf = (i      ) => HUE[i.kind === 'flake' ? 'flake' : PLUGS[i.plug].mat ? 'mix' : PLUGS[i.plug].tone];
-const outline = (i      , r        ) => { const small = i.kind === 'flake', n = small ? i.r > 16 ? 8 : 6 : 9, P = small ? null : PLUGS[i.plug], amp = small ? .2 : .05 + .06 * (P .rough ?? 1), long = small ? 1 + .16 * i.lump[8] : 1.04 + .07 * i.lump[8]; return Array.from({ length: n }, (_, k) => { const a = k * TAU / n + (small ? i.spin : i.lump[7] * .4) + i.lump[(k * 2) % 7] * .16, q = r * 1.06 * (1 + amp * i.lump[k % 9]); return { x: Math.cos(a) * q * long, y: Math.sin(a) * q / (small ? long : 1) }; }); }; // 角のある薄いかけら
+const hueOf = (i             ) => HUE[i.kind === 'flake' ? 'flake' : PLUGS[i.plug].mat ? 'mix' : PLUGS[i.plug].tone];
+const outline = (i             , r        ) => { const small = i.kind === 'flake', n = small ? i.r > 16 ? 8 : 6 : 9, P = small ? null : PLUGS[i.plug], amp = small ? .2 : .05 + .06 * (P .rough ?? 1), long = small ? 1 + .16 * i.lump[8] : 1.04 + .07 * i.lump[8]; return Array.from({ length: n }, (_, k) => { const a = k * TAU / n + (small ? i.spin : i.lump[7] * .4) + i.lump[(k * 2) % 7] * .16, q = r * 1.06 * (1 + amp * i.lump[k % 9]); return { x: Math.cos(a) * q * long, y: Math.sin(a) * q / (small ? long : 1) }; }); }; // 角のある薄いかけら
 const shell = (pts      , r        , c        ) => { g.fillStyle = c; poly(pts); g.lineJoin = 'round'; g.fill(); stroke(r * .3, c); };
 const toned = (c        , k        ) => mix(k < 0 ? mix(c, '#fff3d0', -k * 2.4) : mix(c, DUSK, k), NIGHT, fog);
 const shine = (x        , y        , z        , a        ) => { const c = Math.cos(a), s = Math.sin(a); return clamp(.6 - .72 * (daylight(z, c * .5 + s * .62 + .3) + .1 + lampAt(x, y, z, -c, -s, -.55) * 1.15), -.12, .6); }; // その場所の耳垢の暗さ。明かりの近くは明るい
-const sprite = (i      , r        , dark = 0, bend                  = null) => { // かけらや、大物の頭を1つ
-  const wet = i.wet, [hi, mid, lo] = hueOf(i).map((c, k) => toned(mix(c, ['#f0b04e', '#d58c30', '#a8651f'][k], wet * .7), dark)), big = i.kind === 'big', thick = r * (big ? .16 : .2), P = outline(i, r).map(p => { if (!bend) return p; const k = p.x > 0 ? 0 : 1, l = bend[k] * smooth(.1, 1, Math.abs(p.x) / r), t = 1 + .08 * p.y / r; return { x: p.x * t * (1 - l * .1), y: p.y - l * r * .24 }; }); g.lineJoin = g.lineCap = 'round';
+const sprite = (i             , r        , dark = 0, bend                  = null) => { // かけらや、大物の頭を1つ
+  const wet = i.wet, [hi, mid, lo] = hueOf(i).map((c, k) => toned(mix(c, ['#f0b04e', '#d58c30', '#a8651f'][k], wet * .7), dark)), big = i.kind === 'big', plug = i.kind === 'big' ? PLUGS[i.plug] : null, thick = r * (big ? .16 : .2), P = outline(i, r).map(p => { if (!bend) return p; const k = p.x > 0 ? 0 : 1, l = bend[k] * smooth(.1, 1, Math.abs(p.x) / r), t = 1 + .08 * p.y / r; return { x: p.x * t * (1 - l * .1), y: p.y - l * r * .24 }; }); g.lineJoin = g.lineCap = 'round';
   shell(P.map(p => ({ x: p.x, y: p.y + thick })), r, lo); shell(P, r, mid); g.save(); poly(P.map(p => ({ x: p.x * 1.12, y: p.y * 1.12 }))); g.clip();
-  if (big && PLUGS[i.plug].mat) { g.beginPath(); g.moveTo(-r * .02, -r * 1.4); g.quadraticCurveTo(-r * .5, -r * .1, r * .1, r * 1.5); g.lineTo(-r * 1.6, r * 1.5); g.lineTo(-r * 1.6, -r * 1.4); g.fillStyle = toned('#e39a35', dark); g.globalAlpha = .55; g.fill(); g.globalAlpha = 1; } // ねばる所が、奥から透けて見える側
-  shell(P.map(p => ({ x: p.x * .8 - r * .08, y: p.y * .8 - r * .1 })), r, big && PLUGS[i.plug].mat ? mix(hi, mid, .3) : hi);
+  if (plug?.mat) { g.beginPath(); g.moveTo(-r * .02, -r * 1.4); g.quadraticCurveTo(-r * .5, -r * .1, r * .1, r * 1.5); g.lineTo(-r * 1.6, r * 1.5); g.lineTo(-r * 1.6, -r * 1.4); g.fillStyle = toned('#e39a35', dark); g.globalAlpha = .55; g.fill(); g.globalAlpha = 1; } // ねばる所が、奥から透けて見える側
+  shell(P.map(p => ({ x: p.x * .8 - r * .08, y: p.y * .8 - r * .1 })), r, plug?.mat ? mix(hi, mid, .3) : hi);
   g.beginPath(); g.moveTo(-r * .55, r * .2); g.quadraticCurveTo(-r * .05, -r * .12, r * .5, r * .06); g.globalAlpha = .55; stroke(r * (big ? .06 : .1), mid); if (big) { g.beginPath(); g.moveTo(-r * .2, r * .52); g.quadraticCurveTo(r * .2, r * .34, r * .62, r * .46); stroke(r * .05, mid); } g.globalAlpha = 1;
-  if (big && PLUGS[i.plug].roll) { g.beginPath(); for (let q = 0; q <= 30; q++) { const h = q / 30, a = i.spin + h * 11, d = r * lerp(.86, .1, h); q ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(Math.cos(a) * d, Math.sin(a) * d); } stroke(r * .06, lo); } // 巻いたものは、上からも巻きが見える
+  if (plug?.roll) { g.beginPath(); for (let q = 0; q <= 30; q++) { const h = q / 30, a = i.spin + h * 11, d = r * lerp(.86, .1, h); q ? g.lineTo(Math.cos(a) * d, Math.sin(a) * d) : g.moveTo(Math.cos(a) * d, Math.sin(a) * d); } stroke(r * .06, lo); } // 巻いたものは、上からも巻きが見える
   if (wet > .3) { g.globalAlpha = wet * .8; g.beginPath(); g.arc(-r * .1, -r * .05, r * .62, 3.5, 4.5); stroke(r * .15, toned('#fff6dc', Math.max(0, dark))); g.globalAlpha = 1; } g.restore();
 };
 const trunk = (i     , dark        ) => { // 大物の、奥へ続く所。穴の暗さにとけこませる
@@ -790,7 +807,7 @@ const trunk = (i     , dark        ) => { // 大物の、奥へ続く所。穴�
   pts.forEach((p, k) => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n, k + 1)], m = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = -(b.y - a.y) / m, v = (b.x - a.x) / m; L.push({ x: p.x + u * p.w, y: p.y + v * p.w }); R.push({ x: p.x - u * p.w, y: p.y - v * p.w }); });
   const q = g.createLinearGradient(pts[0].x, pts[0].y, pts[n].x + .01, pts[n].y), c = toned(hueOf(i)[1], dark); for (const [t, k] of [[0, .3], [.45, .72], [1, .95]]) q.addColorStop(t, mix(c, NIGHT, k)); poly([...L, ...R.reverse()]); g.fillStyle = q; g.fill();
 };
-const drawItem = (i      ) => {
+const drawItem = (i      ) => { if (i.kind === 'sheet') { drawSheet(i); return; }
   const q = seen(i), z = depthOf(i), d = z - cam.z, [ax, ay] = axis(z), c = at3(ax, ay, z), big = i.kind === 'big', rot = Math.atan2(q.y - c.y, q.x - c.x) - TAU / 4, p = place(i), dark = shine(...p, i.a), flat = lerp(big ? .95 : .66, 1, i.lift * .6), gone = smooth(T.light + 150, T.light + 250, d); if (gone >= 1 || d < -240) return; fog = lerp(.8 * smooth(T.light - 60, T.light + 60, d), 1, gone);
   const dx = p[0] - lamp.x, dy = p[1] - lamp.y, far = i.lift * .3; g.save(); // 壁に落ちる影。明かりと反対の側へのびる
   if (big) g.translate(q.x, q.y + q.r * .06); else { const side = clamp((-Math.sin(i.a) * dx + Math.cos(i.a) * dy) / 90, -1, 1) * lamp.k, w = at3(...spot(i.a + side * i.r * (.25 + far) / 100, z + i.r * (.9 + far * 2), 1)); g.translate(w.x, w.y); g.rotate(rot); g.scale(1, .72); }
@@ -801,12 +818,20 @@ const drawItem = (i      ) => {
     const al = Math.min(1, fog * 1.4) * (1 - gone), tw = calm ? .8 : .72 + .28 * Math.sin(clock * 2.1 + i.id), rim = g.createLinearGradient(-q.r, -q.r, q.r * .7, q.r * .7); rim.addColorStop(0, `rgba(240,188,128,${al * .75})`); rim.addColorStop(1, 'rgba(240,188,128,0)'); g.save(); g.translate(q.x, q.y); g.save(); g.rotate(rot); g.scale(1, flat); poly(outline(i, q.r * 1.1)); g.restore(); g.lineCap = g.lineJoin = 'round'; stroke(Math.max(1.6, q.r * .06), rim); g.beginPath(); g.moveTo(-q.r * .56, -q.r * .2); g.quadraticCurveTo(-q.r * .46, -q.r * .5, -q.r * .12, -q.r * .58); stroke(Math.max(2.2, q.r * .11), `rgba(255,232,186,${al * .8 * tw})`); g.restore();
   } fog = 0;
 };
+const drawSheet = (i       ) => { // 壁に貼りついた薄いもの。点の並びを、壁の曲がりにそわせる
+  const d = i.z - cam.z, gone = smooth(T.light + 60, T.light + 200, d); if (gone >= 1 || d < -160) return; const dark = shine(...place(i), i.a); i.films ??= i.spec.map((q, k) => film.make(q, i.seed + k * 101)); g.lineJoin = 'round';
+  const on = (x        , y        ) => { const z = Math.max(cam.z - 200, i.z - y * .62); return at3(...spot(i.a - x * .62 / radius(z), z, 1)); };
+  for (const f of i.films) { const fogged = (c        ) => mix(toned(c, dark), DUSK, .8 * smooth(T.light - 70, T.light + 60, d)); g.globalAlpha = 1 - gone; g.beginPath(); if (f.rim.length) f.rim.forEach((q, k) => { const p = on(f.x + q.x, f.y + q.y); k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); else for (const c of f.cells) [[-5, -5], [5, -5], [5, 5], [-5, 5]].forEach(([u, v], k) => { const p = on(f.x + c.x + u, f.y + c.y + v); k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); });
+    if (f.rim.length) { g.closePath(); stroke(3 * S, fogged('#b5792a')); } g.fillStyle = fogged('#e6b355'); g.fill(); for (const e of f.ends) { if (e.cell.hp > 0) continue; const a = on(f.x + e.x - e.ny * 17, f.y + e.y + e.nx * 17), b = on(f.x + e.x + e.nx * 20, f.y + e.y + e.ny * 20), c = on(f.x + e.x + e.ny * 17, f.y + e.y - e.nx * 17); g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(b.x, b.y, c.x, c.y); g.closePath(); g.fillStyle = fogged('#fff3cf'); g.fill(); } } // 浮いた端は、裏の白が見える
+  g.globalAlpha = 1;
+};
 const drawHeld = () => held().forEach((i, k, l) => { const s = Z * 1.16 * (.8 + .2 * (i.pop ?? 1)), a = l.length > 1 ? k * TAU / l.length - 1 : 0, d = l.length > 1 ? 9 * S : 0, x = tip.sx + Math.cos(a) * d, y = tip.sy + Math.sin(a) * d - 5 * S; g.beginPath(); g.arc(x + 7 * S, y + 13 * S, i.r * s, 0, TAU); g.fillStyle = 'rgba(70,40,48,.18)'; g.fill(); g.save(); g.translate(x, y); g.rotate(Math.sin(clock * 5 + k) * .06); sprite(i, i.r * s); g.restore(); });
 
 const taper = (x0        , y0        , r0        , x1        , y1        , x2        , y2        , r2        , c        ) => { const L       = [], R       = []; for (let i = 0; i <= 14; i++) { const t = i / 14, u = 1 - t, x = u * u * x0 + 2 * u * t * x1 + t * t * x2, y = u * u * y0 + 2 * u * t * y1 + t * t * y2, dx = 2 * u * (x1 - x0) + 2 * t * (x2 - x1), dy = 2 * u * (y1 - y0) + 2 * t * (y2 - y1), m = Math.hypot(dx, dy) || 1, r = lerp(r0, r2, t * t * .5 + t * .5); L.push({ x: x - dy / m * r, y: y + dx / m * r }); R.push({ x: x + dy / m * r, y: y - dx / m * r }); } poly([...L, ...R.reverse()]); g.fillStyle = c; g.fill(); };
 const drawTool = () => { // 柄は手元（右下）へ向かって太くなる。先は奥へ入るほど小さい
   if (phase === 'end') return; const x = tip.sx, y = tip.sy, s = Z * F / (F + tip.z - cam.z), ex = x + W * .16 + 40, ey = H + 80, up = tip.z - cam.z < -20; g.lineCap = 'round'; g.lineJoin = 'round';
-  if (tool === 1) {
+  if (tool === 3) { const gap = (held().length ? 5 : 9) * S; for (const [d, c] of [[1, '#8fc7c9'], [-1, '#cdeeea']]                      ) for (const [w, col] of [[1.6, '#3a6f78'], [0, c]]                      ) taper(x + d * gap, y, 2 * s + w, x + 14 + d * 16, y + 70 * U, ex + d * 9, ey, 7 * U + w, col); }
+  else if (tool === 1) {
     const r = 5.2 * s, mx = x + 8, my = y + 70 * U; if (up) taper(x + 9 * S, y + 15 * S, r * .8, mx + 22, my + 24, ex + 40, ey, 12 * U, 'rgba(70,40,48,.14)');
     taper(x, y, r * .7 + 1.6, mx, my, ex, ey, 14 * U, '#8a5a2a'); taper(x, y, r * .7, mx, my, ex, ey, 12 * U, '#ecc680'); taper(x - 1, y - 1, r * .22, mx - 2, my, ex - 5 * U, ey, 4 * U, '#fcebc6');
     g.save(); g.translate(x, y); g.beginPath(); g.ellipse(0, 0, r * 1.75, r * 1.2, 0, 0, TAU); g.fillStyle = '#f5d596'; g.fill(); stroke(2, '#8a5a2a'); g.beginPath(); g.ellipse(0, r * .1, r * 1.1, r * .62, 0, 0, TAU); g.fillStyle = '#cf9f55'; g.fill(); g.restore();
@@ -848,32 +873,187 @@ return {
   press() { tip.on = true; tip.dt = 0; fv = 0; fresh = .1; dwellT = 0; tip.sx = tip.lx = tip.tx; tip.sy = tip.ly = tip.ty; }, up: 62,
   lift() { if (walk || idle > .6) { tip.tx = tip.sx; tip.ty = tip.sy; } tip.on = false; on = null; for (const i of held()) if (outside()) deliver(i, tip.sx, tip.sy); }, swap() { this.lift(); for (const i of held()) sink(i, 0); }, // 耳かきに乗ったものは、指を離しても落ちない
   go(way        ) { if (phase === 'play' && !turn && !walk) { walked = true; depart(way > 0 ? ahead() : behind() ?? Math.max(0, cam.z - 220)); } }, // 「奥へ」「手前へ」
-  update(i     , gone         ) { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; if (gone) { i.where = 'gone'; tank = rule().tank; glow = 1; peekT = .45; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
+  chip: (r        ) => make('flake', 0, 0, r, Math.random, { where: 'gone' })         ,
+  update(i             , gone         ) { if (i.kind === 'big') { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; } if (gone) { i.where = 'gone'; glow = 1; if (i.kind === 'big' && level < 5) tank = rule().tank; if (i.kind === 'big') peekT = .45; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
   get walking() { return walk; }, get peeking() { return peekT > 0; }, get cam() { return cam; }, get tip() { return tip; }, get items() { return items; }, get zoom() { return zoom; }, get S() { return S; }, get O() { return [OX, OY]; }, get rim() { return rimR(); }, get fv() { return fv; }, get pain() { return pain; }, get lamp() { return lamp; }, at3, axis, wall, radius, outside, wallAt, T,
 };
 })();
 
+// ── 壁の正面: 貼りついた薄いものを、端からつまんで折り返す ───────────────────
+// 膜は細かい点の集まり。点ごとに、壁へのくっつき（hp）を持つ。つまむと、指とつまんだ所の真ん中に折り目ができ、折り目の手前の点からはがれていく
+const film = (() => {
+const T = SHEET, Q = 2, PAD = 14; // Q: 絵の細かさ、PAD: まわりの余白
+
+
+
+let films         = [], pin             = null, flop             = null, drops                                                      = [], bits                                                                                      = [], rings                                                                 = [], reds                                        = [], told       = {}, cur               = null, onDone = () => {};
+let S = 1, OX = 195, OY = 370, shake = 0, tense = 0, idle = 0, nextT = 0, fv = 0, pain = 0, clenchT = 9, tears = 0, scraps = 0, scrT = 0, tr = 0, moved = false, tip = { x: 130, y: 150, tx: 130, ty: 150, lx: 130, ly: 150, on: false, dt: 0 };
+const canvas = (w        , h        ) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+const link = (f      ) => { const m = new Map(f.cells.map(c => [Math.round(c.x / T.step * 2) + ',' + Math.round(c.y / T.step * 2), c])); for (const c of f.cells) { c.near = []; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const q = m.get(Math.round(c.x / T.step * 2) + i * 2 + ',' + (Math.round(c.y / T.step * 2) + j * 2)); if (q) c.near.push(q); } } };
+const loosen = (f      , c      ) => { // 端を浮かせる
+  for (const q of f.cells) if (Math.hypot(q.x - c.x, q.y - c.y) < T.loose) q.hp = 0;
+  let nx = 0, ny = 0; for (const q of f.cells) { const d = Math.hypot(q.x - c.x, q.y - c.y); if (d > 1 && d < 70) { nx += (q.x - c.x) / d; ny += (q.y - c.y) / d; } } const m = Math.hypot(nx, ny) || 1; f.ends.push({ x: c.x - nx / m * 4, y: c.y - ny / m * 4, nx: nx / m, ny: ny / m, cell: c, t: Math.random() * 9 });
+};
+const make = ({ at: [x, y], size: [rx, ry], ends, dots, seams }          , seed        )       => {
+  const r = rnd(seed), wave = Array.from({ length: 5 }, (_, k) => [r() * TAU, (r() * .5 + .5) * [.05, .1, .07, .045, .03][k]]), turn = r() * TAU, long = lerp(.86, 1.12, r()), way = r() * TAU;
+  const edge = (a        ) => 1 + wave.reduce((s, [p, m], k) => s + Math.sin(a * (k + 1) + p) * m, 0), R = 1.32, w = rx * long * R + PAD, h = ry / long * R + PAD;
+  const rim = Array.from({ length: 72 }, (_, i) => { const a = i / 72 * TAU, e = edge(a + turn) * (1 + (r() - .5) * .035); return { x: Math.cos(a) * rx * long * e, y: Math.sin(a) * ry / long * e }; });
+  const inside = (px        , py        ) => { let c = false; for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) if (rim[i].y > py !== rim[j].y > py && px < (rim[j].x - rim[i].x) * (py - rim[i].y) / (rim[j].y - rim[i].y) + rim[i].x) c = !c; return c; };
+  const f       = { x, y, w, h, cells: [], ends: [], dots: [], seams: [], way: [Math.cos(way), Math.sin(way)], rim, full: 0, front: canvas(w * 2 * Q, h * 2 * Q), back: canvas(w * 2 * Q, h * 2 * Q) };
+  for (let k = 0; k < seams; k++) f.seams.push({ o: (k - (seams - 1) / 2) * Math.min(rx, ry) * .72 + (r() - .5) * 14, p: r() * TAU });
+  for (let py = -h; py < h; py += T.step) for (let px = -w; px < w; px += T.step) if (inside(px, py)) f.cells.push({ x: px, y: py, hp: 1, skin: 1, dot: false, seam: f.seams.some(s => Math.abs(seamAt(f, s, px, py)) < T.step * .8), wet: 0, tick: r(), near: [] });
+  link(f); f.full = f.cells.length;
+  for (let k = 0, n = 0; k < dots && n < 900; n++) { const c = f.cells[r() * f.cells.length | 0]; if (c.near.length < 8 || c.seam || f.dots.some(d => Math.hypot(d.x - c.x, d.y - c.y) < 46)) continue; k++; f.dots.push({ x: c.x, y: c.y, r: 7 + r() * 4, k: r() }); for (const q of f.cells) if (Math.hypot(q.x - c.x, q.y - c.y) < 11) q.dot = true; }
+  paint(f, r); const a0 = seams ? way + (r() < .5 ? Math.PI : 0) : r() * TAU; // すじがあるものは、浮いた端の1つが、すじの先にある
+  for (let k = 0; k < ends; k++) { const a = a0 + (seams ? k * TAU / 4 * (r() < .5 ? -1 : 1) : k / ends * TAU) + (r() - .5) * (seams ? .3 : .8), c = f.cells.filter(c => c.near.length < 8).sort((p, q) => Math.cos(a) * q.x + Math.sin(a) * q.y - Math.cos(a) * p.x - Math.sin(a) * p.y)[0]; loosen(f, c); }
+  return f;
+};
+const seamAt = (f      , s                          , x        , y        ) => -f.way[1] * x + f.way[0] * y - s.o - Math.sin((f.way[0] * x + f.way[1] * y) / 34 + s.p) * 5; // すじからの、横のずれ
+const paint = (f      , r      ) => { // 乾いた蜜のような、割れやすい薄片。表は飴色、裏は白っぽい
+  for (const [c, back] of [[f.front, 0], [f.back, 1]]                                 ) {
+    const p = c.getContext('2d') ; p.setTransform(Q, 0, 0, Q, f.w * Q, f.h * Q); const path = (k        ) => { p.beginPath(); f.rim.forEach((q, i) => p[i ? 'lineTo' : 'moveTo'](q.x * k, q.y * k)); p.closePath(); };
+    path(1); p.save(); p.clip(); const l = p.createLinearGradient(-f.w, -f.h, f.w, f.h); for (const [t, a] of (back ? [[0, '#fff3cf'], [1, '#f0d592']] : [[0, '#f3cd7c'], [.5, '#e6b355'], [1, '#d2953a']])                      ) l.addColorStop(t, a); p.fillStyle = l; p.fillRect(-f.w, -f.h, f.w * 2, f.h * 2);
+    for (let i = 0; i < 46; i++) { const x = (r() * 2 - 1) * f.w * .8, y = (r() * 2 - 1) * f.h * .8, s = 9 + r() * 20, a = r() * TAU; p.beginPath(); for (let k = 0; k < 5; k++) { const b = a + k / 5 * TAU + r() * .5, q = s * (.6 + r() * .5); p[k ? 'lineTo' : 'moveTo'](x + Math.cos(b) * q, y + Math.sin(b) * q * .75); } p.closePath(); p.globalAlpha = back ? .22 : .3; p.fillStyle = back ? (r() < .5 ? '#fffbe9' : '#e3c176') : r() < .55 ? '#fbe2a0' : '#c5832b'; p.fill(); }
+    p.globalAlpha = 1; p.lineCap = 'round'; for (const s of f.seams) for (const [w, col, o] of [[7, back ? 'rgba(255,252,236,.7)' : 'rgba(255,240,196,.75)', 0], [1.8, back ? 'rgba(196,150,72,.6)' : 'rgba(160,98,30,.75)', 2.4]]                              ) { p.beginPath(); for (let t = -f.w - f.h; t <= f.w + f.h; t += 8) { const n = s.o + o + Math.sin(t / 34 + s.p) * 5, x = f.way[0] * t - f.way[1] * n, y = f.way[1] * t + f.way[0] * n; p.lineTo(x, y); } p.lineWidth = w; p.strokeStyle = col; p.stroke(); } // すじ。薄くて、向こうが透ける
+    if (!back) for (const d of f.dots) { p.beginPath(); p.ellipse(d.x, d.y + 1.5, d.r * 1.12, d.r, d.k, 0, TAU); p.fillStyle = '#8f4f14'; p.fill(); p.beginPath(); p.ellipse(d.x, d.y, d.r, d.r * .88, d.k, 0, TAU); p.fillStyle = '#b86a1c'; p.fill(); p.beginPath(); p.ellipse(d.x - d.r * .3, d.y - d.r * .32, d.r * .34, d.r * .2, -.5, 0, TAU); p.fillStyle = 'rgba(255,232,180,.9)'; p.fill(); }
+    p.restore(); path(1); p.lineJoin = 'round'; p.lineWidth = 2.4; p.strokeStyle = back ? '#d7b061' : '#b5792a'; p.stroke(); if (!back) { p.save(); path(1); p.clip(); path(.985); p.lineWidth = 3; p.strokeStyle = 'rgba(255,240,196,.6)'; p.stroke(); p.restore(); }
+  }
+};
+const cover = () => { films.forEach((f, i) => { for (const c of f.cells) c.under = films.slice(i + 1).some(o => o.cells.some(q => Math.abs(q.x + o.x - c.x - f.x) < T.step * .8 && Math.abs(q.y + o.y - c.y - f.y) < T.step * .8)); }); };
+
+const open = (i       , done            ) => { // 途中で上からに戻ったものは、続きから
+  cur = i; onDone = done; i.films ??= i.spec.map((d, k) => make(d, i.seed + k * 101)); films = i.films; told = {}; pin = flop = null; drops = []; bits = []; rings = []; reds = []; shake = tense = nextT = fv = pain = scrT = 0; clenchT = 9; tip.on = moved = false; tip.x = tip.tx = 130; tip.y = tip.ty = 150; idle = 9; cover();
+  say(films.length > 1 ? `${films.length}枚が重なっている` : films.some(f => f.seams.length) ? '薄いすじが入っている' : '浮いた端をつまんで、ゆっくり折り返す', 4);
+};
+const crumb = (x        , y        , n        , pow        ) => { for (let i = 0; i < n && bits.length < 90; i++) { const a = Math.random() * TAU, v = pow * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - pow * .3, r: 1.2 + Math.random() * 2.6, t: 0, k: Math.random() }); } };
+const sx = (x        ) => OX + x * S, sy = (y        ) => OY + y * S, stop = () => { if (finger) finger.dead = true; tip.on = false; };
+const grab = () => { // 浮いた端のうち、いちばん近いものをつまむ
+  let best                              = null, bd         = T.grab; for (let i = films.length - 1; i >= 0; i--) { const f = films[i]; for (const c of f.cells) if (c.hp <= 0 && !c.under && (c.near.length < 8 || c.near.some(q => q.hp > 0))) { const d = Math.hypot(c.x + f.x - tip.x, c.y + f.y - tip.y) + (c.near.length < 8 ? 0 : 14); if (d < bd) { bd = d; best = { f, c }; } } if (best) break; }
+  if (best) { const { f, c } = best; pin = { f, x: c.x, y: c.y, d: 0, D: 0, nx: 0, ny: 0, strain: 0, tearT: 0, sx: tip.x - f.x - c.x, sy: tip.y - f.y - c.y }; flop = null; snd.pinch(); buzz(8); return; }
+  const on = films.some(f => f.cells.some(c => Math.hypot(c.x + f.x - tip.x, c.y + f.y - tip.y) < 12)); snd.miss(); if (on) say('ここは貼りついている。浮いた端をさがす', 2.6); stop();
+};
+const drop = () => { if (pin) { flop = { ...pin }; pin = null; } };
+const take = (cells        , img                   , x        , y        , whole         ) => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const q of cells) { a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); } const w = b - a + T.step, h = d - c + T.step; toTray({ kind: 'film', img, mm2: cells.length * T.step * T.step * T.mm * T.mm, w, h, ox: (a + b) / 2, oy: (c + d) / 2, r: Math.max(w, h) / 2, whole }, sx(x), sy(y)); };
+const cutOut = (f      , src                   , side        , line      ) => { // 折り目のこちら側（side<0）か向こう側だけを残した絵。切り口はぎざぎざ
+  const c = canvas(src.width, src.height), p = c.getContext('2d') ; p.drawImage(src, 0, 0); p.setTransform(Q, 0, 0, Q, f.w * Q, f.h * Q); p.globalCompositeOperation = 'destination-out'; p.beginPath(); const { px, py, nx, ny, d, saw } = line, M = 700, at = (s        , u        )                   => [px + nx * s - ny * u, py + ny * s + nx * u]; saw.forEach(([u, o], i) => p[i ? 'lineTo' : 'moveTo'](...at(d + o, u))); p.lineTo(...at(side < 0 ? M : -M, saw.at(-1) [0])); p.lineTo(...at(side < 0 ? M : -M, saw[0][0])); p.closePath(); p.fill(); return c;
+};
+const parts = (cells        ) => { const left = new Set(cells), out           = []; while (left.size) { const q = [left.values().next().value ], a         = []; left.delete(q[0]); while (q.length) { const c = q.pop() ; a.push(c); for (const n of c.near) if (left.delete(n)) q.push(n); } out.push(a); } return out; };
+const divide = (f      , rest        , front                   , back                   , fresh                      ) => { // 残りを、つながっているものごとに分ける。どれにも浮いた端が1つはある。fresh: 新しい切り口のそば
+  const at = films.indexOf(f), next         = [], rub = (p                          , how                          , cells        , q        ) => { p.setTransform(Q, 0, 0, Q, f.w * Q, f.h * Q); p.globalCompositeOperation = how; p.beginPath(); for (const c of cells) p.rect(c.x - T.step * q, c.y - T.step * q, T.step * q * 2, T.step * q * 2); p.fill(); p.setTransform(1, 0, 0, 1, 0, 0); }; f.cells = rest; link(f);
+  const ps = parts(rest); for (const cells of ps) {
+    if (cells.length <= T.crumbs) { scraps += cells.length; crumb(f.x + cells[0].x, f.y + cells[0].y, 5, 60); for (const k of [front, back]) rub(k.getContext('2d') , 'destination-out', cells, .8); continue; }
+    const n       = { ...f, cells, ends: f.ends.filter(e => cells.includes(e.cell)), front, back, rim: [] }; if (ps.length > 1) for (const k of ['front', 'back']         ) { const c = canvas(front.width, front.height), q = c.getContext('2d') ; rub(q, 'source-over', cells, .56); q.globalCompositeOperation = 'source-in'; q.drawImage(n[k], 0, 0); n[k] = c; }
+    link(n); if (!n.ends.some(e => e.cell.hp <= 0)) { const near = cells.filter(c => c.near.length < 8 && !c.under), edge = near.filter(fresh), pool = edge.length ? edge : near.length ? near : cells; loosen(n, pool[Math.random() * pool.length | 0]); } next.push(n);
+  }
+  films.splice(at, 1, ...next); cover();
+};
+const tear = () => { // 折り目で破れる。めくれた分は取れて、残りに新しい端ができる
+  const { f, x, y, nx, ny, d } = pin , saw             = []; for (let u = -420; u <= 420; u += 9 + Math.random() * 9) saw.push([u, (Math.random() - .5) * 9]); const line = { px: x, py: y, nx, ny, d, saw }, s = (c      ) => (c.x - x) * nx + (c.y - y) * ny;
+  const gone = f.cells.filter(c => s(c) < d), rest = f.cells.filter(c => s(c) >= d); tears++; snd.rip(); buzz([20, 20, 40]); shake = 9; crumb(tip.x, tip.y, 6, 90); crumb(f.x + x + nx * d, f.y + y + ny * d, 12, 130);
+  if (gone.length > T.crumbs) take(gone, cutOut(f, f.front, -1, line), tip.x, tip.y, false); else scraps += gone.length;
+  divide(f, rest, cutOut(f, f.front, 1, line), cutOut(f, f.back, 1, line), c => s(c) < d + 14); pin = null; stop(); say('破れた。残った端をさがす', 3);
+};
+const off = (f      ) => { // ぜんぶはがれた
+  const whole = f.cells.length === f.full, held = pin?.f === f; take(f.cells, f.front, held ? tip.x : f.x + f.cells[0].x, held ? tip.y : f.y + f.cells[0].y, whole); rings.push({ x: f.x, y: f.y, t: 0, r: 130 }); snd.lifted(whole); buzz(whole ? [16, 30, 40] : 14); crumb(f.x, f.y, 6, 70); films.splice(films.indexOf(f), 1); cover(); if (held) { pin = null; stop(); }
+};
+const scrape = (dt        ) => { // 耳かき。こすった所だけ、粉になって落ちる。ぬれていると早い
+  const rude = smooth(...ABOVE.rough                    , fv), eff = smooth(...ABOVE.gentle                    , fv) * lerp(1, .2, rude); let hit = false;
+  for (let k = films.length - 1; k >= 0 && !hit; k--) for (const c of films[k].cells) if (Math.hypot(c.x + films[k].x - tip.x, c.y + films[k].y - tip.y) < T.scoop && !c.under) { hit = true; c.skin -= dt * eff * (c.wet > .35 ? T.scrapeWet : T.scrape) * (c.dot && c.wet < .35 ? .3 : 1); }
+  tr += fv * dt; if (hit && tr > 20) { tr = 0; if (eff > .6) { snd.kari(1.2); crumb(tip.x, tip.y, 1, 50); } else if (rude > .3) snd.zari(); } snd.loop('scrape', hit ? .3 * eff : 0, 2700);
+  const quick = clamp((fv - ABOVE.painFrom) / 400, 0, 1.6); if (quick > 0) { pain += dt * quick * ABOVE.pain; if (pain >= 1) { pain = fv = 0; clenchT = 0; winces++; shake = 12; snd.flinch(); buzz([30, 20, 30]); reds.push({ x: tip.x, y: tip.y, k: 1 }); say('ビクッとした。やさしくこする', 2.4); } } else pain = Math.max(0, pain - dt * .8);
+  if ((scrT -= dt) > 0) return; scrT = .12; for (const f of [...films]) { const gone = f.cells.filter(c => c.skin <= 0); if (!gone.length) continue; scraps += gone.length; for (const k of [f.front, f.back]) { const p = k.getContext('2d') ; p.setTransform(Q, 0, 0, Q, f.w * Q, f.h * Q); p.globalCompositeOperation = 'destination-out'; for (const c of gone) { p.beginPath(); p.arc(c.x, c.y, T.step * .78, 0, TAU); p.fill(); } p.globalCompositeOperation = 'source-over'; } snd.poro(); divide(f, f.cells.filter(c => c.skin > 0), f.front, f.back, c => gone.some(q => Math.hypot(q.x - c.x, q.y - c.y) < 16)); }
+};
+const sweep = (all         ) => { while (scraps >= T.scrap || all && scraps > 0) { scraps = Math.max(0, scraps - T.scrap); toTray(above.chip(T.dust), sx(tip.x), sy(tip.y)); } }; // こすり落とした粉は、少しだけ取れたことになる
+
+const step = (dt        ) => {
+  idle = tip.on ? 0 : idle + dt; if (idle > .7) { tip.tx = 130; tip.ty = 150; } clenchT += dt; for (const r of reds) r.k -= dt * .4; reds = reds.filter(r => r.k > 0); // 手を離しているあいだは、道具をよけておく
+  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); tip.x += (tip.tx - tip.x) * Math.min(1, dt * 40); tip.y += (tip.ty - tip.y) * Math.min(1, dt * 40);
+  if (pin) {
+    const p = pin, f = p.f, vx = tip.x - f.x - p.x - p.sx, vy = tip.y - f.y - p.y - p.sy, m = Math.hypot(vx, vy), k = Math.min(1, dt * 14 * smooth(4, 20, m)); // 折り返す向きは、指の向きに少し遅れて変わる
+    if (m > 3) { if (!p.nx && !p.ny) { p.nx = vx / m; p.ny = vy / m; } p.nx += (vx / m - p.nx) * k; p.ny += (vy / m - p.ny) * k; const q = Math.hypot(p.nx, p.ny) || 1; p.nx /= q; p.ny /= q; }
+    const D = Math.max(0, (vx * p.nx + vy * p.ny) / 2), s = (c      ) => (c.x - p.x) * p.nx + (c.y - p.y) * p.ny; let block = 1e9; for (const c of f.cells) if (c.hp > 0) block = Math.min(block, s(c)); const to = clamp(block - 5, 0, D);
+    p.d += (to - p.d) * Math.min(1, dt * 26); if (p.d > block - 4) p.d = Math.max(0, block - 4); p.D = D; p.strain = Math.max(0, D - to);
+    let wet = 0, n = 0, ix = 0, iy = 0; for (const c of f.cells) if (c.hp > 0) { const q = Math.hypot(c.x - p.x, c.y - p.y) || 1; if (q < 80) { ix += (c.x - p.x) / q; iy += (c.y - p.y) / q; } } const inn = (ix * p.nx + iy * p.ny) / (Math.hypot(ix, iy) || 1), rate = T.peel * Math.min(p.strain, T.limit) * smooth(-.05, .3, ix || iy ? inn : 1) * dt; // 膜の外へ引いても、めくれない
+    const along = smooth(.45, .85, Math.abs(p.nx * f.way[0] + p.ny * f.way[1])); let cross = 0; // すじに沿っているか、すじを横切っているか
+    if (rate > 0) for (const c of f.cells) if (c.hp > 0 && s(c) < p.d + 15) { let free = 0; for (const q of c.near) if (q.hp <= 0) free++; if (!free) continue; n++; wet += c.wet; const bad = c.seam && c.wet < .35 ? 1 - along : 0; cross = Math.max(cross, bad); c.pull = rate * (.7 + free * .12) * (c.under ? T.under : c.dot && c.wet < .35 ? T.dot : 1) * lerp(1, T.seam, bad);
+      if (hintT > 0 && p.strain < 9) continue; if (c.under && !told.under && p.strain > 9) { told.under = 1; say('上に、別の膜がのっている', 3); } else if (bad > .5 && !told.seam && p.strain > 6) { told.seam = 1; say('すじを横切ると、裂けやすい', 3); } else if (c.dot && c.wet < .35 && p.strain > T.limit * .5 && !told.dot) { told.dot = 1; say('ねばる粒。ゆっくり待つか、液でゆるめる', 3.4); } }
+    for (const c of f.cells) if (c.pull) { c.hp -= c.pull; c.pull = 0; if (c.hp <= 0) { if (c.dot) { snd.dot(); buzz(10); } else if (c.tick < .4) snd.peri(clamp(p.strain / T.limit, 0, 1)); if (Math.random() < .1) crumb(c.x + f.x, c.y + f.y, 1, 40); } }
+    const lim = T.limit * lerp(1, T.wetLimit, n ? clamp(wet / n * 2, 0, 1) : 0) * lerp(1, T.seamLimit, cross), was = tense; tense = p.strain / lim; if (tense > T.warn && Math.random() < dt * lerp(8, 26, tense)) { snd.strain(clamp(tense, 0, 1)); buzz(5); } if (tense > T.warn && was <= T.warn && !told.warn) { told.warn = 1; say('つっぱってきた。待つか、向きを変える', 3); }
+    p.tearT = tense > 1 ? p.tearT + dt : 0;
+    if (p.tearT > T.tearT) { if (p.d < 7) { snd.slip(); drop(); stop(); say('すべった。はがれていない側へ折り返す', 3); } else tear(); } else if (!f.cells.some(c => c.hp > 0)) off(f);
+  } else tense = 0;
+  for (const f of [...films]) if (pin?.f !== f && f.cells.length && !f.cells.some(c => c.hp > 0)) off(f);
+  if (flop && (flop.d -= dt * 260) <= 0) flop = null;
+  if (tool === 1 && tip.on && clenchT > ABOVE.shut) scrape(dt); else snd.loop('scrape', 0);
+  if (tool === 0 && tip.on && tank > 0) { tip.dt -= dt; if (tip.dt <= 0) { tip.dt = .28; tank--; drops.push({ x: tip.x, y: tip.y + 6, t: 0 }); } } else if (tool === 0 && tip.on && hintT <= 0) say('液を使い切った。ゆっくりめくれば取れる', 3);
+  for (const d of drops) if ((d.t += dt) > .16 && !d.hit) { d.hit = 1; snd.drop(); rings.push({ x: d.x, y: d.y + 14, t: 0, r: 26, wet: 1 }); for (const f of films) for (const c of f.cells) { const q = Math.hypot(c.x + f.x - d.x, c.y + f.y - d.y - 14); if (q < T.drop) c.wet = Math.min(1, c.wet + T.soak * (1.2 - q / T.drop)); } }
+  drops = drops.filter(d => !d.hit); for (const b of bits) { b.t += dt; b.vy += 420 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } bits = bits.filter(b => b.t < 1.4); for (const r of rings) r.t += dt * 2; rings = rings.filter(r => r.t < 1); shake *= Math.exp(-dt * 9);
+  sweep(!films.length); if (!films.length && (nextT += dt) > .45) { nextT = -1e9; onDone(); }
+};
+
+// 正面から見た穴の壁。明かりの丸い光と、奥と手前の暗がりだけ
+let wall                                                        = null; const drawWall = () => {
+  if (!wall || wall.W !== W || wall.H !== H) { const c = canvas(W, H), p = c.getContext('2d') ; wall = { c, W, H }; p.fillStyle = '#f2bda1'; p.fillRect(0, 0, W, H); for (const [x, y, rx, ry, a] of [[-.1, .3, .5, .16, '#f8cdb2'], [.95, .62, .6, .2, '#eab092'], [.3, .9, .7, .14, '#e6a98c']]                                              ) { p.beginPath(); p.ellipse(x * W, y * H, rx * W, ry * H, -.12, 0, TAU); p.fillStyle = a; p.globalAlpha = .55; p.fill(); } p.globalAlpha = 1; const R = Math.hypot(W, H) * .56, v = p.createRadialGradient(OX, OY, R * .22, OX, OY, R); v.addColorStop(0, 'rgba(255,236,210,.45)'); v.addColorStop(.4, 'rgba(240,186,158,0)'); v.addColorStop(.74, 'rgba(120,72,70,.5)'); v.addColorStop(1, 'rgba(66,45,51,.95)'); p.fillStyle = v; p.fillRect(0, 0, W, H); }
+  g.drawImage(wall.c, 0, 0, W, H);
+};
+const tmp = canvas(1, 1), half = (x        , y        , nx        , ny        , d        , side        ) => { const M = 900, p = (s        , u        )                   => [x + nx * s - ny * u, y + ny * s + nx * u]; g.beginPath(); g.moveTo(...p(d, -M)); g.lineTo(...p(d, M)); g.lineTo(...p(side * M, M)); g.lineTo(...p(side * M, -M)); g.closePath(); };
+const flap = (f      , { x, y, nx, ny, d, D }      ) => { // 折り返した所。裏が見えて、折り目に沿って丸く光る
+  if (d < .5) return; if (tmp.width !== f.back.width || tmp.height !== f.back.height) { tmp.width = f.back.width; tmp.height = f.back.height; } const p = tmp.getContext('2d') ; p.setTransform(1, 0, 0, 1, 0, 0); p.globalCompositeOperation = 'copy'; p.drawImage(f.back, 0, 0); p.globalCompositeOperation = 'source-atop'; p.setTransform(Q, 0, 0, Q, f.w * Q, f.h * Q);
+  const l = p.createLinearGradient(x + nx * d, y + ny * d, x + nx * (d - 34), y + ny * (d - 34)); l.addColorStop(0, 'rgba(150,92,30,.62)'); l.addColorStop(.22, 'rgba(255,250,226,.75)'); l.addColorStop(.55, 'rgba(214,166,86,.28)'); l.addColorStop(1, 'rgba(214,166,86,0)'); p.fillStyle = l; p.fillRect(-f.w, -f.h, f.w * 2, f.h * 2);
+  const k = clamp(2 * D / d, 1.7, 2.7), b = (d + x * nx + y * ny) * k; g.save(); g.shadowColor = 'rgba(70,34,30,.42)'; g.shadowBlur = 14 * S * DPR; g.shadowOffsetX = 4 * S * DPR; g.shadowOffsetY = 9 * S * DPR; g.transform(1 - k * nx * nx, -k * nx * ny, -k * nx * ny, 1 - k * ny * ny, b * nx, b * ny);
+  p.globalCompositeOperation = 'destination-out'; p.fillStyle = '#000'; p.beginPath(); const M = 900, q = (s        , u        )                   => [x + nx * s - ny * u, y + ny * s + nx * u]; p.moveTo(...q(d, -M)); p.lineTo(...q(d, M)); p.lineTo(...q(M, M)); p.lineTo(...q(M, -M)); p.closePath(); p.fill(); p.globalCompositeOperation = 'source-over';
+  g.drawImage(tmp, -f.w, -f.h, f.w * 2, f.h * 2); g.restore();
+};
+const drawFilm = (f      ) => {
+  g.save(); g.translate(f.x, f.y); const p = pin?.f === f ? pin : flop?.f === f ? flop : null, folds         = p ? (p.d > .5 ? [p] : []) : f.ends.filter(e => e.cell.hp <= 0 && e.cell.skin > 0 && !e.cell.under).map(e => { const near = clamp(1 - Math.hypot(e.x + f.x - tip.x, e.y + f.y - tip.y) / 90, 0, 1), d = 11 + Math.sin(clock * 2.2 + e.t) * (calm ? 0 : 1.2) + near * 3; return { ...e, d, D: d * .95 }; });
+  g.save(); for (const e of folds) { half(e.x, e.y, e.nx, e.ny, e.d, 1); g.clip(); } g.save(); g.shadowColor = 'rgba(96,48,36,.5)'; g.shadowBlur = 5 * S * DPR; g.shadowOffsetX = 1.5 * S * DPR; g.shadowOffsetY = 3.5 * S * DPR; g.drawImage(f.front, -f.w, -f.h, f.w * 2, f.h * 2); g.restore();
+  for (const c of f.cells) if (c.wet > .15 && c.hp > 0) { g.beginPath(); g.arc(c.x, c.y, T.step * .78, 0, TAU); g.fillStyle = `rgba(196,112,24,${c.wet * .3})`; g.fill(); }
+  if (p && tense > T.warn) { const k = clamp((tense - T.warn) / (1 - T.warn), 0, 1); for (const c of f.cells) { const s = (c.x - p.x) * p.nx + (c.y - p.y) * p.ny - p.d; if (s > -3 && s < 24) { g.beginPath(); g.arc(c.x, c.y, T.step * .72, 0, TAU); g.fillStyle = `rgba(255,253,238,${k * .85 * (1 - Math.max(0, s) / 24)})`; g.fill(); } } }
+  g.restore(); for (const e of folds) flap(f, e); g.restore();
+};
+const drawTool = () => { const x = tip.x, y = tip.y, ex = x + 150, ey = y + 520; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (tool === 3) { const gap = pin ? 1.5 : 9, j = pin && tense > T.warn && !calm ? (Math.random() - .5) * tense * 3 : 0; g.save(); g.translate(j, j * .6); for (const [d, c1] of [[1, '#8fc7c9'], [-1, '#cdeeea']]                      ) for (const [w, c] of [[13, '#3a6f78'], [8.5, c1]]                      ) { g.beginPath(); g.moveTo(x + d * gap * .5, y); g.quadraticCurveTo(x + 24 + d * (gap + 9), y + 90, x + 84 + d * 8, y + 270); g.lineTo(ex, ey); stroke(w, c); } g.restore(); }
+  else if (tool === 1) { for (const [w, c] of [[14, '#8a5a2a'], [9.5, '#ecc680'], [3, '#fcebc6']]                      ) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y + 110, ex, ey); stroke(w, c); } g.beginPath(); g.ellipse(x, y, 13, 9.5, .3, 0, TAU); g.fillStyle = '#f5d596'; g.fill(); stroke(2.4, '#8a5a2a'); g.beginPath(); g.ellipse(x, y + 1, 8, 5, .3, 0, TAU); g.fillStyle = '#cf9f55'; g.fill(); }
+  else if (tool === 0) { for (const [w, c] of [[23, 'rgba(8,50,64,.5)'], [18, 'rgba(215,244,250,.8)'], ...(tank > 0 ? [[11, 'rgba(76,190,224,.9)']] : [])]                      ) { g.beginPath(); g.moveTo(x + 9, y + 26); g.quadraticCurveTo(x + 40, y + 130, ex, ey); stroke(w, c); } g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10, y + 26); stroke(7, '#d6f3f8'); }
+  else { for (const [w, c] of [[24, '#1c5a60'], [18, '#3fbdb6']]                      ) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 24, y + 120, ex, ey); stroke(w, c); } g.beginPath(); g.arc(x, y, 14, 0, TAU); g.fillStyle = '#ff9468'; g.fill(); stroke(3, '#1c5a60'); }
+};
+const drawGuide = () => { if (moved || tip.on || tool !== 3) return; const f = films.at(-1), e = f?.ends.find(e => e.cell.hp <= 0 && !e.cell.under); if (!e) return; const t = calm ? .5 : (clock * .5) % 1, k = smooth(.15, .85, t) * 70, x = f .x + e.x, y = f .y + e.y, al = Math.sin(t * Math.PI); g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + e.nx * k, y + e.ny * k); stroke(5, `rgba(255,252,236,${al * .7})`); g.beginPath(); g.arc(x + e.nx * k, y + e.ny * k, 13, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4, `rgba(255,252,236,${al})`); }; // つまんで折り返す動きを、最初だけ見せる
+const draw = (quiet = false) => { if (!quiet) drawWall(); g.save(); const j = calm ? 0 : shake; g.translate(OX + (Math.random() - .5) * j, OY + (Math.random() - .5) * j); g.scale(S, S);
+  for (const r of reds) { const q = g.createRadialGradient(r.x, r.y, 4, r.x, r.y, 90); q.addColorStop(0, `rgba(255,96,100,${r.k * .6})`); q.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = q; g.fillRect(r.x - 90, r.y - 90, 180, 180); } for (const f of films) drawFilm(f);
+  for (const r of rings) { g.beginPath(); g.arc(r.x, r.y, r.r * (1 - (1 - r.t) ** 3), 0, TAU); stroke((r.wet ? 3 : 9) * (1 - r.t), r.wet ? `rgba(150,232,255,${1 - r.t})` : `rgba(255,243,207,${(1 - r.t) * .8})`); } for (const b of bits) { g.globalAlpha = 1 - smooth(.9, 1.4, b.t); g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fillStyle = b.k > .5 ? '#f3d592' : '#d59b45'; g.fill(); } g.globalAlpha = 1; for (const d of drops) { g.beginPath(); g.arc(d.x, d.y + d.t * 80, 5, 0, TAU); g.fillStyle = '#8ee3fa'; g.fill(); }
+  if (!quiet) { drawGuide(); if (pin && tense > T.warn) { const k = clamp((tense - T.warn) / (1 - T.warn), 0, 1), q = calm ? 0 : k * 3; g.save(); g.translate(tip.x + (tip.x > 60 ? -74 : 74) + (Math.random() - .5) * q, tip.y - 34 + (Math.random() - .5) * q); g.rotate(-.1); g.font = `400 ${17 + k * 7}px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#7d3a12'; g.strokeText('ピリピリ', 0, 0); g.fillStyle = '#fff3df'; g.fillText('ピリピリ', 0, 0); g.restore(); } drawTool(); } g.restore();
+};
+let acc = 0;
+return { open, make, draw, drawWall, clear() { films = []; cur = null; tears = scraps = 0; }, fit() { S = Math.min(W / 350, (H - 150 * U) / 470, 1.7); OX = W / 2; OY = (H - 104 * U) / 2 + 26 * U; wall = null; }, run(dt        ) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; step(1 / 120); if (turn) { acc = 0; break; } } }, up: 54,
+  aim(x        , y        ) { tip.tx = (x - OX) / S; tip.ty = (y - OY) / S; }, press() { tip.x = tip.lx = tip.tx; tip.y = tip.ly = tip.ty; tip.on = true; tip.dt = .1; fv = 0; if (tool === 3) { moved = true; grab(); } else if (tool === 2) say('薄いものは、吸っても取れない', 2.6); }, lift() { tip.on = false; drop(); }, swap() { drop(); tip.on = false; },
+  anchor() { return { x: OX, y: OY, r: 92 * S }; }, get cur() { return cur; }, get films() { return films; }, get pin() { return pin; }, get tense() { return tense; }, get tears() { return tears; }, get S() { return S; }, get O() { return [OX, OY]; }, T };
+})();
+
 // ── 切り替わり: 大物を同じ所に置いたまま、耳がくるっと回って断面になる ──────────
 const layer2 = document.createElement('canvas'), g2 = layer2.getContext('2d') ;
-const enter = (i     ) => { side.open(i, () => { leave(i, true); }); snd.loop('scrape', 0); snd.loop('suck', 0); snd.turn(false); buzz(10); if (finger) finger.dead = true; above.lift(); turn = { i, dir: 1, t: 0, d: calm ? .001 : TURN.into, from: { ...above.seen(i) } }; say(''); };
-const leave = (i     , gone         ) => { side.keep(i); const to = side.anchor(i); if (finger) finger.dead = true; const from = { ...above.seen(i) }; above.update(i, gone); snd.loop('scrape', 0); snd.loop('suck', 0); snd.loop('slide', 0); snd.turn(true); mode = 'above'; turn = { i, dir: -1, t: 0, d: calm ? .001 : TURN.back, wait: gone && !calm ? .22 : 0, gone, to, from: gone ? from : { ...above.seen(i) } }; };
+let here                     = null, spare = 0, was = 1; // here: いま近くで見ているもの、spare と was: 薄いものを取るあいだ取っておく、液の残りと道具
+const kit = () => (turn ? turn.i.kind === 'sheet' : mode === 'film') ? [0, 1, 3] : [0, 1, 2]; // いま使える道具
+const view = (i             ) => i.kind === 'big' ? side : film;
+const enter = (i             ) => { here = i; if (i.kind === 'sheet') { film.open(i, () => { leave(i, true); }); spare = tank; if (rule().filmTank) tank = i.tank ?? rule().filmTank ; was = tool; tool = 3; } else side.open(i, () => { leave(i, true); }); snd.loop('scrape', 0); snd.loop('suck', 0); snd.turn(false); buzz(10); if (finger) finger.dead = true; above.lift(); turn = { i, dir: 1, t: 0, d: calm ? .001 : TURN.into, from: { ...above.seen(i) } }; if (i.kind === 'big') say(''); };
+const leave = (i             , gone         ) => { if (i.kind === 'big') side.keep(i); else { i.tank = tank; if (rule().filmTank) tank = spare; tool = was; } here = null; const to = view(i).anchor(i       ); if (finger) finger.dead = true; const from = { ...above.seen(i) }; above.update(i, gone); snd.loop('scrape', 0); snd.loop('suck', 0); snd.loop('slide', 0); snd.turn(true); mode = 'above'; turn = { i, dir: -1, t: 0, d: calm ? .001 : TURN.back, wait: gone && !calm ? .22 : 0, gone, to, from: gone ? from : { ...above.seen(i) } }; };
 const drawTurn = () => {
-  const k = turn .dir > 0 ? turn .t : 1 - turn .t, e = k * k * (3 - 2 * k), a = turn .from, b = turn .to ?? side.anchor(turn .i), size = b.r / a.r, roll = clamp(wrap(-TAU / 4 - turn .i.a), -.95, .95), x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e), show = smooth(.36, .64, k);
-  g.save(); g.translate(x, y); g.scale(lerp(1, size, e), lerp(1, size * 1.9, e)); g.rotate(roll * e); g.translate(-a.x, -a.y); if (show < 1) above.draw(true); g.restore(); if (show <= 0) return;
-  if (layer2.width !== Math.ceil(W) || layer2.height !== Math.ceil(H)) { layer2.width = Math.ceil(W); layer2.height = Math.ceil(H); } g = g2; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.translate(x, y); g.rotate(roll * (e - 1)); g.scale(lerp(1 / size, 1, e), lerp(.4 / size, 1, e)); g.translate(-b.x, -b.y); side.draw(true);
+  const k = turn .dir > 0 ? turn .t : 1 - turn .t, e = k * k * (3 - 2 * k), a = turn .from, flat = turn .i.kind === 'sheet', b = turn .to ?? view(turn .i).anchor(turn .i       ), size = b.r / a.r, roll = flat ? 0 : clamp(wrap(-TAU / 4 - turn .i.a), -.95, .95), x = lerp(a.x, b.x, e), y = lerp(a.y, b.y, e), show = smooth(.36, .64, k);
+  g.save(); g.translate(x, y); g.scale(lerp(1, size, e), lerp(1, size * (flat ? 1 : 1.9), e)); g.rotate(roll * e); g.translate(-a.x, -a.y); if (show < 1) above.draw(true); g.restore(); if (show <= 0) return;
+  if (layer2.width !== Math.ceil(W) || layer2.height !== Math.ceil(H)) { layer2.width = Math.ceil(W); layer2.height = Math.ceil(H); } g = g2; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); if (flat) film.drawWall(); g.translate(x, y); g.rotate(roll * (e - 1)); g.scale(lerp(1 / size, 1, e), lerp((flat ? 1 : .4) / size, 1, e)); g.translate(-b.x, -b.y); view(turn .i).draw(true);
   g = screen; g.save(); g.globalAlpha = show; g.drawImage(layer2, 0, 0); g.restore();
 };
 
 // ── 画面の部品 ─────────────────────────────────────────
 const LONG = .62; // 大物を並べるときの縮め方
-const span = (i     ) => i.kind === 'big' ? i.len * LONG + 6 : i.r * 2.3, tall = (i     ) => i.kind === 'big' ? i.r * 2.2 * LONG : i.r * 2.3;
-const piece = (i     , k        ) => { if (i.kind === 'big') { g.save(); g.scale(k * LONG, k * LONG); side.drawLaid(i); g.restore(); } else above.sprite(i, i.r * k); }; // 取れたもの1つを、まん中を原点にして描く。大物は横に寝かせる
+const THIN = SHEET.mm / MM * LONG; // 膜を並べるときの縮め方。大物と同じミリに合わせる
+const span = (i     ) => i.kind === 'film' ? i.w * THIN : i.kind === 'big' ? i.len * LONG + 6 : i.r * 2.3, tall = (i     ) => i.kind === 'film' ? i.h * THIN : i.kind === 'big' ? i.r * 2.2 * LONG : i.r * 2.3;
+const piece = (i     , k        ) => { if (i.kind === 'big') { g.save(); g.scale(k * LONG, k * LONG); side.drawLaid(i); g.restore(); } else if (i.kind === 'film') { const q = k * THIN, w = i.img.width / 2 * q, h = i.img.height / 2 * q; g.drawImage(i.img, -w / 2 - i.ox * q, -h / 2 - i.oy * q, w, h); } else above.sprite(i, i.r * k); }; // 取れたもの1つを、まん中を原点にして描く。大物は横に寝かせる
 let ui           = [];
-const HELP = { above: ['小さいものをぬらす。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '小さいものを吸う。「奥へ」で先へ進む'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'], bent: ['垂らした側を伝い、最初の皮でしみる。残りは少ない', 'こすった側に隙間ができる。両側だと細くなる', '左右にずらすと、隙間のある側へ塊が寄る'] }, NAMES = ['液', '耳かき', '吸引'];
+const HELP                           = { above: ['小さいものをぬらす。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '小さいものを吸う。「奥へ」で先へ進む'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く'], bent: ['垂らした側を伝い、最初の皮でしみる。残りは少ない', 'こすった側に隙間ができる。両側だと細くなる', '左右にずらすと、隙間のある側へ塊が寄る'], film: ['粒や端に垂らすと、ゆるんで伸びる', 'こそげ取る。粉になるので、点は低い', '薄いものは、吸っても取れない', '浮いた端をつまんで、折り返す。急ぐと破れる'] }, NAMES = ['液', '耳かき', '吸引', 'ピンセット'];
 const sheet = () => ({ x: 12, y: 54, s: 92 * U }); // ティッシュの場所
-const small = (i     ) => i.kind === 'big' ? .17 : Math.min(8, i.r * .42) / i.r; // ティッシュの上での縮め方
-const slot = (i     ) => { const { x, y, s } = sheet(), n = i.slot ; if (i.kind !== 'big') return { x: x + s * (.13 + (n % 5) * .185) + ((n * 7) % 3 - 1) * 1.5, y: y + s * (.13 + Math.floor(n % 15 / 5) * .15) + ((n * 5) % 3 - 1) * 1.5 };
-  let at = 0, row = 0; for (const b of [...tray, ...fly.map(f => f.i)].filter(b => b.kind === 'big').sort((a, b) => a.slot  - b.slot )) { const w = span(b) * small(b) * U + 3; if (at && at + w > s - 6) { at = 0; row++; } if (b === i) return { x: x + 4 + at + w / 2, y: y + s * (.52 + row % 3 * .17) }; at += w; } return { x: x + s / 2, y: y + s / 2 }; }; // 大物は下の段に、長さに合わせて寝かせる
+const small = (i     ) => i.kind !== 'flake' ? .17 : Math.min(8, i.r * .42) / i.r; // ティッシュの上での縮め方
+const slot = (i     ) => { const { x, y, s } = sheet(), n = i.slot ; if (i.kind === 'flake') return { x: x + s * (.13 + (n % 5) * .185) + ((n * 7) % 3 - 1) * 1.5, y: y + s * (.13 + Math.floor(n % 15 / 5) * .15) + ((n * 5) % 3 - 1) * 1.5 };
+  let at = 0, row = 0; for (const b of [...tray, ...fly.map(f => f.i)].filter(b => b.kind !== 'flake').sort((a, b) => a.slot  - b.slot )) { const w = span(b) * small(b) * U + 3; if (at && at + w > s - 6) { at = 0; row++; } if (b === i) return { x: x + 4 + at + w / 2, y: y + s * (.52 + row % 3 * .17) }; at += w; } return { x: x + s / 2, y: y + s / 2 }; }; // 大物は下の段に、長さに合わせて寝かせる
 const SHOW = 1 / 720; // 見せるときの縮め方。いつも同じ縮め方にして、大きいものは大きく見せる
 const showAt = () => { const w = Math.min(W - 24, 470 * U), h = 240 * U; return { x: (W - w) / 2, y: Math.max(168 * U, (H - 104 * U) * .46 - h / 2), w, h, k: (w - 26 * U) * SHOW / LONG }; };
 const drawShow = () => { // ティッシュの上に、同じ縮め方で置く。下の目もりは1cmごと
@@ -890,12 +1070,13 @@ const icon = (k        , x        , y        , u        ) => { g.save(); g.trans
   if (k === 0) { g.rotate(.5); g.fillStyle = '#ff8a5c'; round(-7, -21, 14, 13, 6); g.fill(); g.fillStyle = '#d6f3f8'; round(-5, -9, 10, 21, 3); g.fill(); g.fillStyle = '#3cb6da'; g.fillRect(-5, 0, 10, 11); g.beginPath(); g.moveTo(-4, 12); g.lineTo(0, 20); g.lineTo(4, 12); g.fillStyle = '#d6f3f8'; g.fill(); }
   if (k === 1) { g.rotate(.6); g.lineWidth = 5; g.strokeStyle = '#f3cd85'; g.beginPath(); g.moveTo(0, -10); g.lineTo(0, 14); g.quadraticCurveTo(0, 20, 6, 19); g.stroke(); g.fillStyle = '#fffaf0'; for (const [a, b, r] of [[0, -15, 8], [-5, -12, 5], [5, -12, 5], [0, -20, 5]]) { g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); } }
   if (k === 2) { g.lineWidth = 7; g.strokeStyle = '#36b5b0'; g.beginPath(); g.moveTo(11, -20); g.quadraticCurveTo(0, -18, 0, -4); g.stroke(); g.beginPath(); g.moveTo(-5, -5); g.quadraticCurveTo(-5, 6, -16, 14); g.quadraticCurveTo(0, 20, 16, 14); g.quadraticCurveTo(5, 6, 5, -5); g.closePath(); g.fillStyle = '#ff8a5c'; g.fill(); }
+  if (k === 3) { g.rotate(.5); for (const d of [-1, 1]) { g.beginPath(); g.moveTo(d * 2.5, -19); g.quadraticCurveTo(d * 10, -2, d * 2, 19); stroke(5, d < 0 ? '#cdeeea' : '#8fc7c9'); } }
   g.restore(); };
 const drawDepth = (x        , y        , h        ) => { // どこまで来たか。上が耳の口、下がつきあたり。見つけて残したものは、その深さに点で残る
-  const at = (z        ) => y + clamp(z / above.END, 0, 1) * h, here = at(mode === 'side' && !turn ? above.next()?.z ?? 0 : above.cam.z), free = at(above.next()?.z ?? above.END); g.lineCap = 'round';
-  g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); stroke(13, 'rgba(6,40,50,.78)'); g.beginPath(); g.moveTo(x, y); g.lineTo(x, Math.max(y, here)); stroke(6, '#e8a98f'); g.beginPath(); g.moveTo(x, free); g.lineTo(x, y + h); stroke(6, 'rgba(20,10,16,.55)');
+  const at = (z        ) => y + clamp(z / above.END, 0, 1) * h, now = at(!turn && here ? here.z : above.cam.z), free = at(above.next()?.z ?? above.END); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); stroke(13, 'rgba(6,40,50,.78)'); g.beginPath(); g.moveTo(x, y); g.lineTo(x, Math.max(y, now)); stroke(6, '#e8a98f'); g.beginPath(); g.moveTo(x, free); g.lineTo(x, y + h); stroke(6, 'rgba(20,10,16,.55)');
   for (const i of above.items) if (i.where === 'wall' && i.found) { g.beginPath(); g.arc(x, at(i.z), i.kind === 'big' ? 5.5 : 2.6, 0, TAU); g.fillStyle = '#ffd27a'; g.fill(); }
-  g.beginPath(); g.moveTo(x + 9, here); g.lineTo(x + 18, here - 6); g.lineTo(x + 18, here + 6); g.closePath(); g.lineJoin = 'round'; stroke(3, 'rgba(34,20,30,.6)'); g.fillStyle = '#fff3df'; g.fill();
+  g.beginPath(); g.moveTo(x + 9, now); g.lineTo(x + 18, now - 6); g.lineTo(x + 18, now + 6); g.closePath(); g.lineJoin = 'round'; stroke(3, 'rgba(34,20,30,.6)'); g.fillStyle = '#fff3df'; g.fill();
 };
 const chevron = (x        , y        , r        , way        , c        , w        ) => { g.beginPath(); g.moveTo(x - r, y + way * r * .5); g.lineTo(x, y - way * r * .5); g.lineTo(x + r, y + way * r * .5); g.lineCap = g.lineJoin = 'round'; stroke(w, c); };
 const drawMove = (x0        , y0        , bw        ) => { // 進むボタン。いつ進むかは遊ぶ人が決めるので、見た目はいつも同じにする。横長の画面では、穴の右に置く
@@ -904,48 +1085,48 @@ const drawMove = (x0        , y0        , bw        ) => { // 進むボタン。
   if (above.ahead() !== null || moving > 0) { round(X, y, wf, h, 25 * U); g.fillStyle = '#283d41'; g.fill(); stroke(3, c); for (const o of [5, -7]) chevron(X + 36 * U, y + h / 2 + o * U, 9 * U, 1, c, 4 * U); text('奥へ', X + 95 * U, y + h / 2 + 1, 20 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'far', x: X - 4, y: y - 6, w: wf + 8, h: h + 14 }); }
 };
 const drawUI = () => {
-  ui = []; const hh = 104 * U, y0 = H - hh, bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode === 'side' && !turn;
+  ui = []; const hh = 104 * U, y0 = H - hh, bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode !== 'above' && !turn;
   g.font = `400 ${17 * Math.min(1.1, U)}px ${BIG}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText('ミミホリ', 16, 31); text('ミミホリ', 16, 31, 17 * Math.min(1.1, U), '#fff3df', 'left', BIG, 400);
   const btn = (x        , id          , draw                                ) => { g.beginPath(); g.arc(x, 31, 21, 0, TAU); g.fillStyle = 'rgba(6,40,50,.72)'; g.fill(); g.strokeStyle = '#fff3df'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; draw(x, 31); ui.push({ id, x: x - 24, y: 7, w: 48, h: 48 }); };
   btn(W - 34, 'sound', (x, y) => { g.beginPath(); g.moveTo(x - 9, y - 3); g.lineTo(x - 5, y - 3); g.lineTo(x, y - 8); g.lineTo(x, y + 8); g.lineTo(x - 5, y + 3); g.lineTo(x - 9, y + 3); g.closePath(); g.stroke(); g.beginPath(); if (snd.on) { g.arc(x + 2, y, 5, -.9, .9); g.moveTo(x + 7.5, y - 7); g.arc(x + 2, y, 9.5, -.9, .9); } else { g.moveTo(x + 4, y - 4); g.lineTo(x + 11, y + 4); g.moveTo(x + 11, y - 4); g.lineTo(x + 4, y + 4); } g.stroke(); });
   btn(W - 84, 'again', (x, y) => { g.beginPath(); g.arc(x, y, 8, -1, 3.9); g.stroke(); g.beginPath(); g.moveTo(x + 4.5, y - 13); g.lineTo(x + 5, y - 6.5); g.lineTo(x - 2, y - 6); g.stroke(); });
   const lx = 22 + 86 * Math.min(1.1, U), lg = Math.min(42, (W - 124 - lx) / (LEVELS.length - 1)), lr = Math.min(16, lg / 2 - 1.5); LEVELS.forEach((_, n) => { const k = n + 1, x = lx + n * lg, on = k === level; g.beginPath(); g.arc(x, 31, lr, 0, TAU); g.fillStyle = on ? '#fff0d4' : 'rgba(6,40,50,.72)'; g.fill(); stroke(on ? 3 : 2, on ? '#ffb23e' : '#fff3df'); text(String(k), x, 32, 16, on ? '#3a1d12' : '#fff3df', 'center', BIG, 400); if (highs[k]) { g.font = `900 10px ${FONT}`; g.lineWidth = 4; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(yen(highs[k]), x, 55); text(yen(highs[k]), x, 55, 10, '#ffd27a', 'center', FONT, 900); } ui.push({ id: `lv${k}`, x: x - lg / 2, y: 7, w: lg, h: 48 }); }); // レベル選び。下の数字は、いちばん高い点
-  if (e < 1) { g.globalAlpha = 1 - e; if (tray.length) { const s = `${yen(total())}点`; g.font = `400 ${17 * U}px ${BIG}`; g.textAlign = 'right'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(s, W - 16, 72); text(s, W - 16, 72, 17 * U, '#fff3df', 'right', BIG, 400); } const t = sheet(); tissue(t.x, t.y, t.s, t.s); tray.forEach((i, n) => { const q = slot(i); g.save(); g.translate(q.x, q.y); g.rotate(i.kind === 'big' ? 0 : (n * 2.4) % 1 - .5); piece(i, small(i) * U); g.restore(); });
+  if (e < 1) { g.globalAlpha = 1 - e; if (tray.length) { const s = `${yen(total())}点`; g.font = `400 ${17 * U}px ${BIG}`; g.textAlign = 'right'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(s, W - 16, 72); text(s, W - 16, 72, 17 * U, '#fff3df', 'right', BIG, 400); } const t = sheet(); tissue(t.x, t.y, t.s, t.s); tray.forEach((i, n) => { const q = slot(i); g.save(); g.translate(q.x, q.y); g.rotate(i.kind !== 'flake' ? 0 : (n * 2.4) % 1 - .5); piece(i, small(i) * U); g.restore(); });
     if (phase === 'play') { const y = t.y + t.s + 7; round(t.x, y, t.s, 24, 12); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); text(`あと ${above.rest().length + above.held().length}`, t.x + t.s / 2, y + 13, 14, '#ffd27a', 'center');
       if (cross) { const by = y + 34; round(t.x, by, t.s, 34, 17); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); stroke(2, 'rgba(255,243,223,.8)'); g.beginPath(); g.moveTo(t.x + 22, by + 9); g.lineTo(t.x + 14, by + 17); g.lineTo(t.x + 22, by + 25); g.lineCap = 'round'; stroke(2.6, '#fff3df'); text('上から', t.x + t.s / 2 + 9, by + 18, 14, '#fff3df', 'center'); ui.push({ id: 'back', x: t.x - 4, y: by - 6, w: t.s + 8, h: 46 }); } drawDepth(t.x + 14, y + 78, Math.min(118 * U, y0 - y - 92 - 46 * U)); } g.globalAlpha = 1; }
   if (phase === 'play' && mode === 'above' && !turn) drawMove(x0, y0, bw);
   for (const q of gains) { const a = 1 - smooth(.7, 1.2, q.t); g.globalAlpha = a; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.font = `400 ${18 * U}px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const y = q.y - 24 - (calm ? 0 : 34 * smooth(0, 1.2, q.t)); g.strokeText(q.s, q.x, y); text(q.s, q.x, y, 18 * U, '#ffd27a', 'center', BIG, 400); g.globalAlpha = 1; }
   if (show) drawShow();
-  for (const f of fly) { if ((f.i         ).whole) { const v = showAt(), m = v.y + v.h * .5 - 12 * U, q = slot(f.i), up = f.wait > 0 ? calm ? 1 : smooth(0, .22, show ? show.t : 9) : 1, k = smooth(0, 1, f.t), s = lerp(lerp(side.S / LONG, v.k, up), small(f.i) * U, k), hop = f.wait > 0 && !calm ? Math.sin(smooth(.12, .42, show?.t ?? 9) * Math.PI) * .07 : 0; g.save(); g.translate(lerp(lerp(f.x, W / 2, up), q.x, k), lerp(lerp(f.y, m, up), q.y, k) - Math.sin(k * Math.PI) * 30); g.rotate((1 - up) * TAU / 4); piece(f.i, s * (1 + hop)); g.restore(); continue; }
-    const k = smooth(0, 1, f.t), q = slot(f.i), big = f.i.kind === 'big', s = lerp(big ? side.S / LONG : 1.25 * above.S, small(f.i) * U, k); g.save(); g.translate(lerp(f.x, q.x, k), lerp(f.y, q.y, k) - Math.sin(k * Math.PI) * 46); g.rotate(big ? (1 - k) * TAU / 4 : k * 5); piece(f.i, s * (1 + Math.sin(k * Math.PI) * .2)); g.restore(); }
+  for (const f of fly) { if (hero(f.i)) { const v = showAt(), m = v.y + v.h * .5 - 12 * U, q = slot(f.i), up = f.wait > 0 ? calm ? 1 : smooth(0, .22, show ? show.t : 9) : 1, k = smooth(0, 1, f.t), s = lerp(lerp(side.S / LONG, v.k, up), small(f.i) * U, k), hop = f.wait > 0 && !calm ? Math.sin(smooth(.12, .42, show?.t ?? 9) * Math.PI) * .07 : 0; g.save(); g.translate(lerp(lerp(f.x, W / 2, up), q.x, k), lerp(lerp(f.y, m, up), q.y, k) - Math.sin(k * Math.PI) * 30); g.rotate((1 - up) * TAU / 4); piece(f.i, s * (1 + hop)); g.restore(); continue; }
+    const k = smooth(0, 1, f.t), q = slot(f.i), big = f.i.kind === 'big', s = lerp(f.i.kind === 'film' ? film.S / THIN : big ? side.S / LONG : 1.25 * above.S, small(f.i) * U, k); g.save(); g.translate(lerp(f.x, q.x, k), lerp(f.y, q.y, k) - Math.sin(k * Math.PI) * 46); g.rotate(f.i.kind === 'film' ? Math.sin(k * 3) * .4 : big ? (1 - k) * TAU / 4 : k * 5); piece(f.i, s * (1 + Math.sin(k * Math.PI) * .2)); g.restore(); }
   // 道具の台
   g.save(); g.translate(0, e * (hh + 60)); g.fillStyle = '#0a333d'; g.fillRect(0, y0, W, hh + 80); g.fillStyle = '#1b6a70'; g.fillRect(0, y0, W, 3);
-  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[turn?.dir  > 0 || mode === 'side' ? side.bent ? 'bent' : 'side' : mode][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
-  NAMES.forEach((name, i) => { const x = x0 + m + i * (pw + m), on = tool === i, tip = nudgeT > 0 && nudge === i && !on; round(x, py + (on ? 0 : 3), pw, ph - (on ? 0 : 3), 16 * U); g.fillStyle = on ? '#fff0d4' : '#15525b'; g.fill(); if (on) { stroke(3, '#ffb23e'); g.beginPath(); g.arc(x + 27 * U, py + ph / 2, 23 * U, 0, TAU); g.fillStyle = '#0f454e'; g.fill(); } else if (tip) stroke(2 + 3 * Math.abs(Math.sin(clock * 5)), '#ffd27a'); icon(i, x + 27 * U, py + ph / 2, .82 * U);
+  const m = 8 * U, pw = (bw - m * 4) / 3, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[(turn ? turn.dir > 0 && turn.i.kind === 'sheet' : mode === 'film') ? 'film' : turn?.dir  > 0 || mode === 'side' ? side.bent ? 'bent' : 'side' : 'above'][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
+  kit().forEach((i, n) => { const name = NAMES[i], x = x0 + m + n * (pw + m), on = tool === i, tip = nudgeT > 0 && nudge === i && !on; round(x, py + (on ? 0 : 3), pw, ph - (on ? 0 : 3), 16 * U); g.fillStyle = on ? '#fff0d4' : '#15525b'; g.fill(); if (on) { stroke(3, '#ffb23e'); g.beginPath(); g.arc(x + 27 * U, py + ph / 2, 23 * U, 0, TAU); g.fillStyle = '#0f454e'; g.fill(); } else if (tip) stroke(2 + 3 * Math.abs(Math.sin(clock * 5)), '#ffd27a'); icon(i, x + 27 * U, py + ph / 2, .82 * U);
     if (!i) text(`あと${tank}滴`, x + (pw + 52 * U) / 2, py + ph / 2 + 15 * U, 11.5 * U, tank ? on ? '#6a4433' : '#a9ecff' : '#ff9468', 'center', FONT, 900);
-    text(name, x + (pw + 52 * U) / 2, py + ph / 2 + (i ? 1 : -7 * U), 15.5 * U, on ? '#3a1d12' : '#e2f5f2', 'center', FONT, 900); if (phase === 'play') ui.push({ id: i, x, y: py - 4, w: pw, h: ph + 12 }); });
+    text(name, x + (pw + 52 * U) / 2, py + ph / 2 + (i ? 1 : -7 * U), Math.min(15.5 * U, (pw - 58 * U) / name.length), on ? '#3a1d12' : '#e2f5f2', 'center', FONT, 900); if (phase === 'play') ui.push({ id: i, x, y: py - 4, w: pw, h: ph + 12 }); });
   g.restore(); if (e > 0) result(e);
 };
 const result = (e        ) => { // 取れたものを、大きい順にティッシュへ並べ、1つずつの点と合計を見せる
-  const h = Math.min(H * .7, 480 * U), y = H - h * e; g.fillStyle = '#fff0d4'; round(0, y, W, h + 60, 28 * U); g.fill(); const cw = Math.min(W - 40, 480), X = (W - cw) / 2, by = y + 86 * U, bh = h - 86 * U - 130 * U, whole = tray.filter(i => i.kind === 'big').length === PLUGS.length;
-  text(`大物${PLUGS.length}つ、${whole ? 'まるごと' : 'ぜんぶ取れた'}`, W / 2, y + 28 * U, 19 * U, '#3a1d12', 'center', BIG, 400); text(`合計 ${yen(Math.round(total() * (calm ? 1 : smooth(1.4, 2.4, endT))))}点`, W / 2, y + 61 * U, 27 * U, '#c2561c', 'center', BIG, 400); tissue(X, by, cw, bh);
+  const h = Math.min(H * .7, 480 * U), y = H - h * e; g.fillStyle = '#fff0d4'; round(0, y, W, h + 60, 28 * U); g.fill(); const cw = Math.min(W - 40, 480), X = (W - cw) / 2, by = y + 86 * U, bh = h - 86 * U - 130 * U, sheets = (rule().sheets ?? []).reduce((a, q) => a + q.films.length, 0), whole = tray.filter(i => i.kind === 'big').length === PLUGS.length && tray.filter(i => i.kind === 'film' && i.whole).length === sheets;
+  text(`大物${PLUGS.length}つ${sheets ? `と、薄いもの${sheets}枚` : ''}、${whole ? 'まるごと' : 'ぜんぶ取れた'}`, W / 2, y + 28 * U, 19 * U, '#3a1d12', 'center', BIG, 400); text(`合計 ${yen(Math.round(total() * (calm ? 1 : smooth(1.4, 2.4, endT))))}点`, W / 2, y + 61 * U, 27 * U, '#c2561c', 'center', BIG, 400); tissue(X, by, cw, bh);
   const all = [...tray].sort((a, b) => span(b) - span(a)), pad = 10, cap = 14 * U, cell = (i     ) => Math.max(span(i) * k, String(points(i)).length * 7 * U) + pad; let k = 1.5, rows          ; for (; k > .2; k -= .03) { rows = [[]]; let x = 0; for (const i of all) { const w = cell(i); if (x + w > cw - 30 && rows.at(-1) .length) { rows.push([]); x = 0; } rows.at(-1) .push(i); x += w; } if (rows.reduce((a, r) => a + Math.max(...r.map(tall)) * k + cap + pad, 0) < bh - 12 && span(all[0]) * k < cw - 30) break; }
-  const high = (r       ) => Math.max(...r.map(tall)) * k + cap + pad; let ry = by + (bh - rows.reduce((a, r) => a + high(r), 0)) / 2, n = 0; for (const r of rows) { const rh = high(r); let x = (W - r.reduce((a, i) => a + cell(i), 0)) / 2; for (const i of r) { const w = cell(i), p = smooth(1.3 + n * .05, 1.6 + n * .05, endT); n++; if (p > 0) { g.save(); g.translate(x + w / 2, ry + (rh - cap) / 2); g.rotate(((n * 2.4) % 1 - .5) * (i.kind === 'big' ? .06 : .7)); piece(i, k * (p + Math.sin(p * Math.PI) * .2)); g.restore(); g.globalAlpha = p; text(yen(points(i)), x + w / 2, ry + rh - cap / 2 - 2, 11 * U, '#8a5a3a', 'center', FONT, 900); g.globalAlpha = 1; } x += w; } ry += rh; }
+  const high = (r       ) => Math.max(...r.map(tall)) * k + cap + pad; let ry = by + (bh - rows.reduce((a, r) => a + high(r), 0)) / 2, n = 0; for (const r of rows) { const rh = high(r); let x = (W - r.reduce((a, i) => a + cell(i), 0)) / 2; for (const i of r) { const w = cell(i), p = smooth(1.3 + n * .05, 1.6 + n * .05, endT); n++; if (p > 0) { g.save(); g.translate(x + w / 2, ry + (rh - cap) / 2); g.rotate(((n * 2.4) % 1 - .5) * (i.kind !== 'flake' ? .06 : .7)); piece(i, k * (p + Math.sin(p * Math.PI) * .2)); g.restore(); g.globalAlpha = p; text(yen(points(i)), x + w / 2, ry + rh - cap / 2 - 2, 11 * U, '#8a5a3a', 'center', FONT, 900); g.globalAlpha = 1; } x += w; } ry += rh; }
   const top = Math.max(...all.map(i => (i         ).mm ?? 0)); text(`${beat ? '最高点こうしん！' : `最高 ${yen(highs[level] ?? 0)}点`}　いちばん長いのは ${top}mm${fresh ? '（記録こうしん！）' : ''}`, W / 2, by + bh + 25 * U, 14 * U, '#c2561c', 'center', FONT, 900);
-  text(whole ? winces ? 'もっとやさしくこすると、ビクッとさせずに取れる' : '割らずに、ぜんぶそのまま取れた' : winces > 1 ? 'やさしくこすると、早くて、まるごと抜ける' : broke ? { thin: '両側を削って、細くなった所で折れた', room: 'こぶを逃がす隙間がなくて、折れた', lean: '隙間はあったのに、引く向きが合わなくて折れた', wet: 'ふやけた所が、引く力に負けてちぎれた' }[broke] : 'くっつきを減らしてから引くと、まるごと抜ける', W / 2, by + bh + 47 * U, 13 * U, '#6a4433', 'center');
+  text(!whole && film.tears ? `薄いものが破れた回数 ${film.tears}。大きいまま取るほど、点が高い` : whole ? winces ? 'もっとやさしくこすると、ビクッとさせずに取れる' : '割らずに、ぜんぶそのまま取れた' : winces > 1 ? 'やさしくこすると、早くて、まるごと抜ける' : broke ? { thin: '両側を削って、細くなった所で折れた', room: 'こぶを逃がす隙間がなくて、折れた', lean: '隙間はあったのに、引く向きが合わなくて折れた', wet: 'ふやけた所が、引く力に負けてちぎれた' }[broke] : 'くっつきを減らしてから引くと、まるごと抜ける', W / 2, by + bh + 47 * U, 13 * U, '#6a4433', 'center');
   const go                       = level < LEVELS.length ? [['again', 'もう一回'], ['next', '次のレベルへ']] : [['again', 'もう一回']], gap = 10 * U, bw = go.length > 1 ? Math.min(170 * U, (W - 44 - gap) / 2) : Math.min(230 * U, W - 44), yy = by + bh + 66 * U;
   go.forEach(([id, name], q) => { const x = W / 2 + (q - go.length / 2) * (bw + gap) + gap / 2, main = q === go.length - 1; round(x, yy, bw, 48 * U, 24 * U); g.fillStyle = main ? '#0f454e' : '#fffaf0'; g.fill(); if (!main) stroke(2.5, '#0f454e'); text(name, x + bw / 2, yy + 25 * U, 16.5 * U, main ? '#fff3df' : '#0f454e', 'center', FONT, 900); if (e > .9) ui.push({ id, x: x - 4, y: yy - 8, w: bw + 8, h: 64 * U }); });
 };
 
 // ── 進める ───────────────────────────────────────────
 let last = 0;
-const now = () => mode === 'side' ? side : above;
-const reset = (plugs               , lv = level) => { level = lv; tank = rule().tank; PLUGS = plugs ?? deal(Math.random() * 1e9 | 0); gains = []; beat = false; show = null; fresh = false; mark = best; mode = 'above'; turn = null; phase = 'play'; tray = []; fly = []; broke = ''; tornAll = winces = endT = slow = hold = nudgeT = 0; nudge = -1; finger = null; for (const k of ['scrape', 'suck', 'slide']) snd.loop(k, 0); above.reset(); say(`レベル${level}　${rule().name}`); };
-const draw = () => { g = screen; g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#5f484c'; g.fillRect(0, 0, W, H); if (turn && !turn.wait) drawTurn(); else if (mode === 'side' || turn) side.draw(); else above.draw(); drawUI(); };
+const now = () => mode === 'side' ? side : mode === 'film' ? film : above;
+const reset = (plugs               , lv = level) => { level = lv; tank = rule().tank; here = null; film.clear(); if (tool > 2) tool = 1; PLUGS = plugs ?? deal(Math.random() * 1e9 | 0); gains = []; beat = false; show = null; fresh = false; mark = best; mode = 'above'; turn = null; phase = 'play'; tray = []; fly = []; broke = ''; tornAll = winces = endT = slow = hold = nudgeT = 0; nudge = -1; finger = null; for (const k of ['scrape', 'suck', 'slide']) snd.loop(k, 0); above.reset(); say(`レベル${level}　${rule().name}`); };
+const draw = () => { g = screen; g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#5f484c'; g.fillRect(0, 0, W, H); if (turn && !turn.wait) drawTurn(); else if (turn) view(turn.i).draw(); else now().draw(); drawUI(); };
 const frame = (t        ) => {
   let dt = Math.min(.05, (t - last) / 1000 || 0); lag += (Math.min(60, t - last) - lag) * .05; last = t; clock += dt; const real = dt; if (hold > 0) { hold -= dt; dt = 0; } else if (slow > 0) { slow -= dt; dt *= .32; }
   if (finger && !finger.dead && !turn) now().aim(finger.x, finger.y - finger.up);
-  if (turn) { if (turn.wait) turn.wait = Math.max(0, turn.wait - real); else { turn.t = Math.min(1, turn.t + real / turn.d); if (turn.t >= 1) { if (turn.dir > 0) { mode = 'side'; if (finger) { finger.dead = false; finger.up = finger.mouse ? 0 : side.up; side.aim(finger.x, finger.y - finger.up); side.press(); } } turn = null; } } if (turn?.dir  < 0) above.run(real); } else if (dt > 0) now().run(dt);
+  if (turn) { if (turn.wait) turn.wait = Math.max(0, turn.wait - real); else { turn.t = Math.min(1, turn.t + real / turn.d); if (turn.t >= 1) { if (turn.dir > 0) { mode = turn.i.kind === 'sheet' ? 'film' : 'side'; if (finger && mode === 'side') { finger.dead = false; finger.up = finger.mouse ? 0 : side.up; side.aim(finger.x, finger.y - finger.up); side.press(); } } turn = null; } } if (turn?.dir  < 0) above.run(real); } else if (dt > 0) now().run(dt);
   if (show && (show.t += real) >= show.d) show = null;
   for (const f of fly) { if (f.wait > 0) { f.wait -= real; continue; } f.t += real * 2; if (f.t >= 1) { tray.push(f.i); snd.set(); } } fly = fly.filter(f => f.t < 1); for (const q of gains) q.t += real; gains = gains.filter(q => q.t < 1.2); hintT -= real; nudgeT -= real;
   if (phase === 'end') endT += real; else if (mode === 'above' && !turn && !fly.length && !above.rest().length && !above.held().length) { phase = 'end'; endT = -1.5; settle(); above.lift(); snd.shine(); say('ぜんぶ取れた', 9); }
@@ -953,9 +1134,9 @@ const frame = (t        ) => {
 };
 
 // ── 入力（指は道具の少し下を持つ） ─────────────────────────
-const fit = () => { W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; DPR = Math.min(2, devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; U = clamp(Math.min(W / 390, H / 760), .86, 1.25); above.fit(); side.fit(); };
-const goBack = () => { if (mode !== 'side' || turn) return; side.lift(); if (turn) return; const i = above.items.find(i => (i       ).sec && i.where === 'wall' && (i       ).sec .node === side.node)                   ; if (i) leave(i, false); };
-const choose = (id          ) => { if (id === 'sound') snd.toggle(); else if (id === 'again') { reset(); snd.pick(); } else if (id === 'next' || typeof id === 'string' && id.startsWith('lv')) { reset(undefined, id === 'next' ? level + 1 : +id.slice(2)); snd.pick(); } else if (id === 'back') goBack(); else if (id === 'near' || id === 'far') { if (mode === 'above') above.go(id === 'far' ? 1 : -1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; tool = id          ; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
+const fit = () => { W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; DPR = Math.min(2, devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; U = clamp(Math.min(W / 390, H / 760), .86, 1.25); above.fit(); side.fit(); film.fit(); };
+const goBack = () => { if (!here || turn) return; now().lift(); if (here && !turn) leave(here, false); };
+const choose = (id          ) => { if (id === 'sound') snd.toggle(); else if (id === 'again') { reset(); snd.pick(); } else if (id === 'next' || typeof id === 'string' && id.startsWith('lv')) { reset(undefined, id === 'next' ? level + 1 : +id.slice(2)); snd.pick(); } else if (id === 'back') goBack(); else if (id === 'near' || id === 'far') { if (mode === 'above') above.go(id === 'far' ? 1 : -1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; if (!kit().includes(id          )) return; tool = id          ; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
 const where = (e              ) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 cv.addEventListener('pointerdown', e => {
   snd.start(); if (finger) return; const [x, y] = where(e), b = ui.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (b) { choose(b.id); return; }
@@ -966,13 +1147,13 @@ cv.addEventListener('pointermove', e => { if (finger?.id === e.pointerId) [finge
 const release = (e              ) => { snd.start(); if (finger?.id !== e.pointerId) return; const live = !finger.dead; finger = null; if (live) now().lift(); };
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); cv.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('keydown', e => { const k = ({ 1: 0, 2: 1, 3: 2, r: 'again', m: 'sound', escape: 'back' }                                        )[e.key.toLowerCase()]; if (k !== undefined && !e.metaKey && !e.ctrlKey) { snd.start(); choose(k); } });
+addEventListener('keydown', e => { const k = ({ 1: 0, 2: 1, 3: 2, 4: 3, r: 'again', m: 'sound', escape: 'back' }                                        )[e.key.toLowerCase()]; if (k !== undefined && !e.metaKey && !e.ctrlKey) { snd.start(); choose(k === 2 && !kit().includes(2) ? 3 : k); } });
 const WAY                                       = { arrowdown: 'far', arrowup: 'near', w: 'far', s: 'near' }; // キーでは、下（Wキー）で奥へ、上（Sキー）で手前へ。ホイールでも進む
 addEventListener('keydown', e => { const k = WAY[e.key.toLowerCase()]; if (!k || e.repeat || finger || e.metaKey || e.ctrlKey) return; e.preventDefault?.(); choose(k); });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (!finger && Math.abs(e.deltaY) > 8) choose(e.deltaY > 0 ? 'far' : 'near'); }, { passive: false });
 addEventListener('resize', fit); document.addEventListener('visibilitychange', () => { last = performance.now(); });
-document.fonts?.load?.('400 20px "Mochiy Pop One"', 'ミミホリビクッ合計点,+大物3つ、まるごとぜんぶ取れた大きい！とんでもなく0123456789mmこれまでで一番長い').catch(() => {});
-document.fonts?.load?.('700 16px "Zen Maru Gothic"', Object.values(HELP).flat().join('') + 'レベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引もう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
-fit(); reset(); if (globalThis.__earTest) globalThis.__earTest({ paint(c                          ) { g = c; }, reset, get best() { return best; }, get show() { return show; }, get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, get level() { return level; }, get tank() { return tank; }, get total() { return total(); }, knot, hook, get broke() { return broke; }, get PLUGS() { return PLUGS; }, enter });
+document.fonts?.load?.('400 20px "Mochiy Pop One"', 'ミミホリビクッピリ枚のままと薄いもの合計点,+大物3つ、まるごとぜんぶ取れた大きい！とんでもなく0123456789mmこれまでで一番長い').catch(() => {});
+document.fonts?.load?.('700 16px "Zen Maru Gothic"', Object.values(HELP).flat().join('') + '薄い膜浮いた端をさがす破れ重なって沿うすべっ上に別つっぱ待向変横切裂ねばる粒貼近づレベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引ピンセットもう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
+fit(); reset(); if (globalThis.__earTest) globalThis.__earTest({ paint(c                          ) { g = c; }, reset, get best() { return best; }, get show() { return show; }, get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, film, get here() { return here; }, get level() { return level; }, get tank() { return tank; }, get total() { return total(); }, knot, hook, get broke() { return broke; }, get PLUGS() { return PLUGS; }, enter });
 requestAnimationFrame(t => { last = t; frame(t); });
 }
