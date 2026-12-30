@@ -67,7 +67,7 @@ const TANGLES = [1, 3, 5, 9, 12, 13, 28, 53], tangle = (seed        ) => makePlu
 // レベル8の大物。test/level8.mjs で、いちばん短い解き方の手数を調べて選んだ種
 const RINGS = [[7, 14, 23, 24, 39, 42, 54, 57, 58, 59, 66, 70, 77, 84, 98, 103, 104, 105, 115, 117], [126, 236, 323, 433, 520, 534, 678, 688, 709, 728, 771, 850]];
 // レベル7の大物。test/level7.mjs で流して合格した種だけを並べる
-const SPONGES = [[1], [1]], sponge = (seed        , i        ) => makePlug(seed, i, { weave: 3 + i, size: 1 });
+const SPONGES = [[3, 5, 6, 9, 10], [2, 3, 5, 6, 11, 12, 23, 32]], sponge = (seed        , i        ) => makePlug(seed, i, { weave: 3 + i, size: 1 });
 const deal = (seed        )               => { const r = rnd(seed % 2147483646 + 1); r(); const one = (a          ) => a[r() * a.length | 0]; return rule().seats.map((seat, i) => ({ ...(level === 2 ? knot(one(KNOTS[i]), i) : level === 3 ? hook(one(HOOKS[i]), i) : level === 5 ? tangle(one(TANGLES)) : level === 7 ? sponge(one(SPONGES[i]), i) : level === 8 ? makeTwins(one(RINGS[i]), i) : makePlug(seed, level === 4 ? i + 1 : i)), ...seat })); };
 const MM = .068, SIZES = ['', '大きい！', 'とんでもなく大きい！']; // 断面の長さを、見せる長さ（mm）に直す
 // 小さいもの [向き, 深さ, 大きさ]。向きは右が0で時計回り。輪に並ぶと歯のように見えるので、片寄せて、大きさも散らす。16より大きいものは、雑にこすると割れる
