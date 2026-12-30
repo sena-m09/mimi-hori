@@ -12,9 +12,12 @@ const { makePlug, canalOf, sizeOf } = (() => {
   const dice = (seed: number) => { let s = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0; return () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const along = (pts: number[][], t: number) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], smooth(pts[i - 1][0], pts[i][0], t)); return pts.at(-1)![1]; };
 
+  // 曲がり角の並び。[左の出っぱりの深さ, 右の出っぱりの深さ, こぶ（何番目。左はマイナス、右はプラス）]。trials/corner の layouts.py が選んだもの
+  const TURNS: [number, number, number[]][] = [[434,590,[-14,-16,13,15]],[446,590,[-14,-16,13,15]],[458,566,[-8,-10,15,16]],[434,566,[-14,-16,13,15]],[458,566,[-14,-16,13,15]],[458,566,[-8,-16,13,14,15]],[458,566,[-8,-9,-10,15,16]],[458,578,[-14,-16,13,15]],[446,578,[-14,-16,13,15]],[446,566,[-14,-16,13,15]],[434,566,[-8,-16,14,15]],[434,566,[-8,-16,13,15]],[446,578,[-8,-9,15,16]],[458,578,[-8,-9,15,16]],[446,578,[-8,-16,13,15]],[458,566,[-8,-16,13,14]],[458,566,[-8,-9,14,16]],[458,566,[-8,-15,13,14]],[458,566,[-8,-9,-16,14,15]],[458,578,[-8,-16,13,15]],[458,566,[-8,-15,14,16]],[446,578,[-8,-16,14,15]],[458,566,[-9,-16,14,15]],[458,566,[-9,-16,13,15]],[458,566,[-8,-9,14,15,16]],[458,590,[-14,-16,13,15]],[458,566,[-8,-16,13,15]],[446,566,[-8,-9,15,16]],[446,566,[-8,-16,13,15]],[458,566,[-8,-10,14,16]],[458,590,[-8,-9,15,16]],[458,590,[-8,-16,14,15]],[434,566,[-8,-9,15,16]],[434,578,[-14,-16,13,15]],[458,566,[-8,-15,-16,13,14]],[458,566,[-9,-10,15,16]],[446,566,[-8,-16,14,15]],[458,578,[-8,-16,14,15]],[458,590,[-8,-16,13,15]],[458,566,[-8,-9,14,15]]];
+
   // まわりの穴。[深さ, 太さ]。大きいものほど、くびれの先が広くて深い
   const HOLE = [[230, 96], [250, 74], [285, 58], [338, 42], [385, 54], [440, 66], [500, 68], [560, 62], [620, 54], [680, 47], [722, 44]];
-  const canalOf = (p: { end?: number; gate?: number; girth?: number }) => HOLE.map(([y, h]) => [y <= 440 ? y : 440 + (y - 440) * ((p.end ?? 722) - 440) / 282, y === 230 ? h : y <= 338 ? h + (p.gate ?? 42) - 42 : h * (p.girth ?? 1)]);
+  const canalOf = (p: { end?: number; gate?: number; girth?: number; hole?: number[][] }) => p.hole ?? HOLE.map(([y, h]) => [y <= 440 ? y : 440 + (y - 440) * ((p.end ?? 722) - 440) / 282, y === 230 ? h : y <= 338 ? h + (p.gate ?? 42) - 42 : h * (p.girth ?? 1)]);
   const wideAt = (hole: number[][], y: number) => { for (let i = 1; i < hole.length; i++) if (y <= hole[i][0]) return lerp(hole[i - 1][1], hole[i][1], smooth(hole[i - 1][0], hole[i][0], y)); return hole.at(-1)![1]; };
 
   // くびれを通るときの、いちばんきつい所の重さ。game.js の squeeze と同じ数え方。大きすぎると抜けず、小さすぎると踏ん張らない
@@ -49,26 +52,36 @@ const { makePlug, canalOf, sizeOf } = (() => {
 
   const PLAIN = USE.filter(k => k !== '二股' && k !== '薄く巻いたもの'); // 材質が左右で違うものに使う型
 
+  const SLIM = USE.filter(k => k !== '二股' && k !== 'こぶだらけ'); // 曲がり角のある穴に使う型。黒いこぶと見分けにくいものは使わない
+
   const FLOOR = [[22e3, 27e3, 37e3], [31e3, 31e3, 37e3], [46e3, 46e3, 46e3]]; // [大きさ][何番目]。これより小さいものは、少し太くして作り直す。小さくてがっかりする回を作らない
-  const makePlug: MakePlug = (seed, turn = 0, want = {}) => { for (let k = 0; ; k++) { const p = shape(seed, turn, want, k); if (k > 40 || p.area >= FLOOR[p.size][turn] * (p.len > 470 ? .84 : 1)) return p; } }; // 長いものは、少し細くてもよい
+  const makePlug: MakePlug = (seed, turn = 0, want = {}) => { for (let k = 0; ; k++) { const p = shape(seed, turn, want, k); if (want.bend !== undefined || k > 40 || p.area >= FLOOR[p.size][turn] * (p.len > 470 ? .84 : 1)) return p; } }; // 長いものは、少し細くてもよい
   // レベル2の材質の並び。0: 左右で違う、1: 手前と奥で違う、2: 左右で入り組む
   const weave = (N: number, how: number, r: Rand) => {
     const band = (cuts: number[], first: 'd' | 'g') => { let s = '', k = first; for (const c of [...cuts.map(c => clamp(Math.round(c * N + (r() - .5) * 1.4), 2, N - 2)), N]) { s += k.repeat(Math.max(0, c - s.length)); k = k === 'd' ? 'g' : 'd'; } return s; };
     const sides = how === 0 ? [band([], 'd'), band([], 'g')] : how === 1 ? [band([.42], 'd'), band([.5], 'd')] : [band([3 / 18, 7 / 18, 11 / 18], 'd'), band([5 / 18, 10 / 18, 14 / 18], 'd')]; return r() < .5 ? sides : sides.reverse();
   };
+  // 曲がり角のある穴と、黒いこぶ。how: 0 こぶ1つ、1 こぶ4つか5つ。左右は種で入れ替わる
+  const BODY = [34, 40, 42, 44, 46, 47, 48, 48, 48, 48, 47, 47, 46, 46, 45, 44, 40, 28].map((w, i) => [i / 17, w + 1]);
+  const corner = (how: number, r: Rand) => {
+    const [A, B, list] = TURNS[r() * TURNS.length | 0], m = r() < .5 ? -1 : 1, N = how ? 18 : 14, raw = how ? list.map(k => [Math.abs(k), Math.sign(k)]) : [[8 + (r() * 4 | 0), -1]], at = raw.map(k => k[0]);
+    const stick = [-1, 1].flatMap(sd => [...new Set([1, 3, 5, sd < 0 ? N - 1 : N - 2, ...at, ...at.map(b => b - 1)])].sort((a, b) => a - b).map((i): StickSpec => [i, sd * m]));
+    return { N, stick, humps: raw.map(([i, sd]) => [i, sd * m]), ledge: m > 0 ? [A, B] : [B, A], bend: [[330, 195], [A, 195 + 43 * m], [B, 195 - 45 * m], [722, 195 - 11 * m]], hole: [[230, 96], [250, 74], [290, 58], [380, 57], [A, 50], [(A + B) / 2, 57], [B, 50], [650, 54], [722, 46]] };
+  };
   const shape = (seed: number, turn: number, want: PlugWant, again: number) => { // want: 見本を作るときに、型と大きさを決め打ちする
-    const first = dice(seed * 3 + turn), luck = first(), from = want.weave === undefined ? USE : PLAIN, kind = want.kind ?? from[first() * from.length | 0], r = dice(seed * 3 + turn + again * 7919 + 1), pick = <T>(a: T[]) => a[r() * a.length | 0], flip = () => r() < .5 ? -1 : 1, about = (v: number) => 1 + (r() * 2 - 1) * v;
+    const first = dice(seed * 3 + turn), luck = first(), from = want.bend !== undefined ? SLIM : want.weave === undefined ? USE : PLAIN, kind = want.kind ?? from[first() * from.length | 0], r = dice(seed * 3 + turn + again * 7919 + 1), pick = <T>(a: T[]) => a[r() * a.length | 0], flip = () => r() < .5 ? -1 : 1, about = (v: number) => 1 + (r() * 2 - 1) * v;
     const size = want.size ?? (turn > 1 ? luck < .3 ? 2 : 1 : luck < [.04, .1][turn] ? 2 : luck < [.34, .5][turn] ? 1 : 0), k = KINDS[kind](r);
-    const big = r(), girth = [lerp(.96, 1.04, big), lerp(1.08, 1.18, big), lerp(1.28, 1.4, big)][size], N = clamp(Math.round([lerp(12, 14, r()), lerp(15.5, 18, r()), lerp(20.5, 23, r())][size] * (k.long ?? 1)), 11, 25), top = Math.round(lerp(300, 352, r())), end = Math.max(722, top + (N - 1) * GAP + 22);
-    const hole = canalOf({ girth, end }), y = (i: number) => top + i * GAP, H = Array.from({ length: N }, (_, i) => wideAt(hole, y(i)) - 1.5);
+    const big = r(), turnAt = want.bend === undefined ? null : corner(want.bend, dice(seed * 3 + turn + 5)), girth = turnAt ? 1 : [lerp(.96, 1.04, big), lerp(1.08, 1.18, big), lerp(1.28, 1.4, big)][size], N = turnAt ? turnAt.N : clamp(Math.round([lerp(12, 14, r()), lerp(15.5, 18, r()), lerp(20.5, 23, r())][size] * (k.long ?? 1)), 11, 25), top = turnAt ? 300 : Math.round(lerp(300, 352, r())), end = Math.max(722, top + (N - 1) * GAP + 22);
+    const hole = canalOf({ girth, end }), y = (i: number) => top + i * GAP, H = Array.from({ length: N }, (_, i) => turnAt ? along(BODY, i / (N - 1)) : wideAt(hole, y(i)) - 1.5);
 
     // 型を崩す。ときどき、ほかの型のくせを1つ混ぜる
-    const s0 = flip(), ph = r() * 6.28, mixIn = r() < .45 ? pick(['bend', 'knob', 'bite', 'lean']) : '', dent = Array.from({ length: 5 }, () => r() * 2 - 1);
+    const s0 = flip(), ph = r() * 6.28, mixIn = r() < .45 ? pick(['bend', turnAt ? 'lean' : 'knob', 'bite', 'lean']) : '', dent = Array.from({ length: 5 }, () => r() * 2 - 1);
     const pts = k.b.map(([t, b], i, a) => [i && i < a.length - 1 ? clamp(t + (r() - .5) * .05, a[i - 1][0] + .04, a[i + 1][0] - .04) : t, clamp(b * about(.08), .16, 1)]);
     const wave = k.wave && [k.wave[0] * about(.2), k.wave[1]], bow = (k.bow ?? 0) * about(.15) + (mixIn === 'bend' && !k.bow ? .2 : 0), bite = k.bite ?? (mixIn === 'bite' && !k.fork && !k.wave && !k.roll ? [.35 + r() * .3, .15, .5] : null), lean = (k.lean ?? 0) + (mixIn === 'lean' ? .14 : 0);
     const hookAt = .5 + r() * .1, wob = (t: number) => dent[0] * Math.sin(t * 7 + dent[1] * 3) * .5 + dent[2] * Math.sin(t * 13 + dent[3] * 3) * .3;
     const spec = H.map((h, i) => { const t = i / (N - 1); let b = clamp(along(pts, t) * (1 + .06 * wob(t)) * (1 + again * .025), .14, 1), o = s0 * (lean * Math.sin(t * 5 + ph) + (wave ? wave[0] * Math.sin(t * wave[1] * 6.28 + ph) : 0) + bow * (1 - 6 * t * (1 - t)) * .9 + (k.hook ? k.hook * lerp(-.75, 1, smooth(hookAt, hookAt + .24, t)) : 0));
       if (bite) { const e = smooth(0, 1, 1 - Math.abs(t - bite[0]) / bite[1]) * bite[2]; b -= e * .5; o += s0 * e * .5; } // 片側だけ、えぐれている
+      if (turnAt) { b = lerp(.72, 1, b); for (const [j, sd] of turnAt.humps) o = lerp(o, sd * (1 - b), Math.max(0, 1 - Math.abs(i - j) / 2)); } // 曲がり角では細くしすぎない。黒いこぶは、壁側のふちに付ける
       b = Math.max(b, .14); o = clamp(o, -Math.max(0, 1 - b), Math.max(0, 1 - b)); return { b: b * h, o: o * h }; });
     const body: Part[][] = spec.map(q => [[0, q.o, q.b]]);
     if (k.fork) { // 二股。片方の足は短い
@@ -86,13 +99,14 @@ const { makePlug, canalOf, sizeOf } = (() => {
     if (!belly.length) { let m = -1; for (let i = 0; i < N; i++) if (y(i) >= 404 && (m < 0 || w[i] > w[m])) m = i; belly = [m]; } belly = belly.slice(-3);
 
     // くっつき。壁に近い所だけに付ける。頑固な所は、耳かきが届く所だけ。大きいほど多く、頑固な所も増える
-    const goo = want.goo ?? (turn > 1 && r() < .5), two = want.weave === undefined ? undefined : weave(N, want.weave, r), count = two ? Math.round(N * .72) : Math.round([8.5, 10.5, 13][size] * about(.08)), hard = goo ? 1 : [2, 3, 4][size], stick: StickSpec[] = [], used = new Set(), reach = Math.min(end - 118, top + N * GAP * .76); let sd = flip();
+    const goo = want.goo ?? (!turnAt && turn > 1 && r() < .5), two = want.weave === undefined ? undefined : weave(N, want.weave, r), count = two ? Math.round(N * .72) : Math.round([8.5, 10.5, 13][size] * about(.08)), hard = goo ? 1 : [2, 3, 4][size], stick: StickSpec[] = [], used = new Set(), reach = Math.min(end - 118, top + N * GAP * .76); let sd = flip();
     for (let j = 0; j < count; j++, sd = -sd) { const at = 1 + (j + .5) / count * (N - 2.6); let best = -1, cost = 1e9; for (let i = 1; i < N - 1; i++) { if (used.has(i + sd * 100)) continue; const c = Math.abs(i - at) * 6 + Math.max(0, H[i] - side(i, sd) - 7) * (two ? .3 : 4); if (c < cost) { cost = c; best = i; } } if (best >= 0) { used.add(best + sd * 100); stick.push([best, sd]); } }
     stick.sort((a, b) => a[0] - b[0]); const near = stick.filter(q => y(q[0]) < reach - 14); if (two) for (const d of [-1, 1]) { const a = near.filter(q => q[1] === d && two[d < 0 ? 0 : 1][q[0]] === 'd'), q = a[r() * a.length | 0]; if (q) q[2] = 1; } else for (let j = 0; j < hard; j++) { const q = near[Math.min(near.length - 1, Math.round((j + .3 + r() * .7) / hard * (near.length - 1)))]; if (q) q[2] = 1; }
+    if (turnAt) { stick.length = 0; stick.push(...turnAt.stick); }
     const split = () => clamp(Math.round(N * lerp(.34, .56, r())), 4, N - 5), mat = two ?? (goo ? [split(), split()].map(m => 'd'.repeat(m) + 'g'.repeat(N - m)) : undefined);
     const max = Math.max(...w), arc = H.map((h, i) => { const t = i / (N - 1); return s0 * (k.arc ?? (mixIn === 'bend' ? .3 : .06)) * girth * 100 * (k.hook ? 1.1 * smooth(.45, 1, t) ** 1.4 : k.wave ? Math.sin(t * (k.wave[1] * .7) * 6.28) * smooth(0, .2, t) : -4 * t * (1 - t)); });
     const out = { body: body.map((q, i) => q.map(([p, o, b]): Part => [p, o / w[i], b / w[i]])), knobs: knobs.map(([i, d, o, q]): Knob => [i, d, o / w[i], q / w[i]]), arc }, { area, len } = sizeOf(w.map((w, i) => ({ w, body: out.body[i], knobs: out.knobs.filter(k => k[0] === i).map(k => k.slice(1)), arc: arc[i] })));
-    return { seed, kind, size, area, len, mix: mixIn, tone: pick<Tone>(k.arc || k.wave ? ['a', 'a', 'b', 'b', 'e'] : ['a', 'a', 'b', 'c', 'c', 'e']), top, end, girth, gate, reach, belly, w, stick, mat, r: clamp(max * 1.08, 50, 97),
+    return { ...(turnAt && { hole: turnAt.hole, bend: turnAt.bend, ledge: turnAt.ledge, humps: turnAt.humps }), seed, kind, size, area, len, mix: mixIn, tone: pick<Tone>(k.arc || k.wave ? ['a', 'a', 'b', 'b', 'e'] : ['a', 'a', 'b', 'c', 'c', 'e']), top, end, girth, gate, reach: turnAt ? 606 : reach, belly: turnAt ? [8] : belly, w, stick, mat, r: clamp(max * 1.08, 50, 97),
       ...out, roll: !!k.roll, rough: k.roll ? .35 : lerp(.45, 1.15, r()), gloss: r() < .3 ? lerp(.5, 1, r()) : 0 };
   };
   makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, canalOf, sizeOf };

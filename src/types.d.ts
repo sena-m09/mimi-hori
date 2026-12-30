@@ -13,23 +13,26 @@ type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左�
 
 interface Plug {
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
+  hole?: number[][]; bend?: number[][]; ledge?: number[]; humps?: number[][]; // 曲がり角のある穴: 穴の太さ、まん中の線、左右の出っぱりの深さ、黒いこぶ [何番目, 左右]
   mat?: string[]; // 左右それぞれの、上から見た材質（d 乾いた所、g ねばる所）
   end?: number; girth?: number; gate?: number; body?: Part[][]; knobs?: Knob[]; arc?: number[]; roll?: boolean; rough?: number; gloss?: number;
   seed?: number; kind?: string; size?: number; area?: number; len?: number; mix?: string;
 }
 type PlacedPlug = Plug & { z: number; a: number }; // 穴の中の深さと、寄っている向き
-type PlugWant = { kind?: string; size?: number; goo?: boolean; weave?: number }; // 決め打ちするもの。weave: レベル2の材質の並び
+type PlugWant = { kind?: string; size?: number; goo?: boolean; weave?: number; bend?: number }; // 決め打ちするもの。bend: 曲がり角の、何番目か。weave: レベル2の材質の並び
 interface SizePart { w: number; body?: Part[]; knobs?: number[][]; arc?: number; step?: number } // 大きさを測るための節
 
 // ── 断面 ─────────────────────────────────────────
 interface WaxNode {
-  sk?: Stuff[]; ws?: number[]; kind: Stuff; tone: Tone; w0: number; body?: Part[]; knobs?: number[][]; arc?: number; rim?: number[]; roll?: boolean; rough?: number; gloss?: number; // sk と ws: 左右それぞれの、材質とぬれ具合
+  sk?: Stuff[]; ws?: number[]; kind: Stuff; tone: Tone; hump?: number; stop?: boolean; w0: number; body?: Part[]; knobs?: number[][]; arc?: number; rim?: number[]; roll?: boolean; rough?: number; gloss?: number; // sk と ws: 左右それぞれの、材質とぬれ具合
   x: number; y: number; y0: number; vx: number; vy: number; fx: number; fy: number; w: number; wet: number; off: number; open: number[]; gone: boolean; bump: number[];
   mark: { u: number; v: number; r: number; a: number; k: number }[]; lay?: number; // lay: 取れて、横に寝かせてあるもの
 }
-interface WaxLink { rest: number; str: number; tired: number; cut: boolean; crack: number; z: number; pull?: number }
-interface WaxStick { i: number; side: number; strong: boolean; goo: boolean; hp: number; seed: number; load: number }
-interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; tornN: number; lit: number; told: Told } // 途中で上からに戻っても残しておく、断面の続き
+interface WaxLink { rest: number; base: number; bend: number; str: number; tired: number; cut: boolean; crack: number; z: number; pull?: number }
+interface WaxStick { i: number; side: number; strong: boolean; goo: boolean; hp: number; seed: number; load: number; y0: number; dug: boolean } // y0 と dug: 曲がり角で、皮が壁にふれている高さと、耳かきで削ったか
+type Why = '' | 'thin' | 'room' | 'lean' | 'wet'; // 曲がり角で折れたわけ
+interface Hump { i: number; side: number; y: number; bend: number; done: boolean; why: Why } // 黒いこぶ。y: 当たる出っぱりの深さ
+interface Section { node: WaxNode[]; link: WaxLink[]; stick: WaxStick[]; humps: Hump[]; tornN: number; lit: number; told: Told } // 途中で上からに戻っても残しておく、断面の続き
 
 // ── 上から ────────────────────────────────────────
 interface ItemBase {
