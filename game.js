@@ -1,6 +1,6 @@
 // src/game.ts から作ったもの。直すときは src/game.ts を直して npm run build
 {
-// ミミホリ — 暗い耳の穴を奥へ進み、見つけた大物は断面で抜く試作。5つのレベル
+// ミミホリ — 暗い耳の穴を奥へ進み、見つけた大物は断面で抜く試作。6つのレベル
 // 上から: 調整用の数字 / 中身の並び / 共通 / 音 / 断面（side） / 上から（above） / 壁の正面（film） / 切り替わり / 画面の部品 / 入力
 // 断面と上からは、それぞれ自分の座標と動きを持つ。どちらを動かすかは mode と turn が決める
 // ── 調整用の数字（手触りはここで変える） ─────────────────────────
@@ -10,9 +10,13 @@ const SIDE = { // 断面。大物を抜く手応え
   crumbleAt: .32, crumble: .75, dryOff: .02,               // 崩れ始めるぬれ具合、崩れる速さ、乾く速さ
   gooRub: .035, gooTorn: .22, gooB: 1260, gooMelt: .95, soak: 1.2, splash: .3,      // 乾いた粘りをこする効き、粘りの切れにくさ、溶ける速さ、乾いた所への直撃と飛び散り
   pass: .08, cross: .55, flat: .95,                                   // 液が通り道の乾いた所をぬらす量、粘り同士で左右にしみる速さ、塊の割れやすさ
+  // ふくらむ所: 液を吸うと太ってつっかえ、時間がたつとしぼむ。しぼむたびに、もろくなる
+  swell: .34, drink: .26, full: .5, ebb: .07, tire: .5, shove: .34,     // 太る割合、1滴で吸う量、これより吸うと次の液を通す、しぼむ速さ、しぼみきるまでの傷み、となりの皮を押しはがす速さ
   // 曲がり角。皮は塊についたまま滑る。こぶが出っぱりを越えるあいだに、逃がす隙間と、引く向きと、やわらかさを見る
   drag: 95, stiffK: 700, stiffB: 1.35, softB: 700, slow: 6,                     // 皮1か所の重さ、塊の硬さ、引く力でのちぎれにくさ、ふやけた所のちぎれる力、滑る速さの抑え
   hold: .5, thin: .12, ease: .85, soften: [.3, .55], snapT: 1.3, mend: .4, // 折れずに耐える曲がり（ふつう、両側を削った所）、向きや液で減る割合、ふやけるぬれ具合、折れるまでの秒数、戻る速さ
+  // 知恵の輪: こぶどうしが当たったまま引いて折れるまでの秒数、動かす速さ、1滴でふやける量、もう片方を連れて動くときの速さ
+  jamT: 1.6, haul: 340, sop: .34, tow: .5,
   tongs: .74, pinch: 1.25, pinchGoo: .3, pluck: 1.7, pinchTear: .03, pluckWet: 0,                 // ピンセット: 引く強さ（吸引を1とする）、つまんで外す速さ（乾いた所、ねばる所）、こぶをつまみ取る秒数、ねばる所をのばして切るときの塊の傷み、こぶをつまめるぬれ具合
   lean: 62, shave: 4, shift: 6,                                      // 引く向きが効く指の横ずれ、皮を削ったときの細り、寄る幅
   mass: .05, linkK: 210, linkKWet: 70, linkB: 1260, linkBWet: 710,   // 塊のつながりの硬さと、ちぎれる力
@@ -51,62 +55,83 @@ const SHEET = { // 壁の正面。薄いものをめくる手応え
 };
 const TURN = { into: .55, back: .5 };                              // 上からと断面が切り替わる秒数
 
+// ── 耳の見た目（レベルごとに変える） ─────────────────────────
+// skin と wall: ほほの色と、穴の壁の色。ほかの肌の色は、レベル1の色との比で決まる。hair: うしろの色、ear: 上から見た耳の輪郭、bend: 穴の曲がり、rib: 穴のでこぼこ（高さ、間隔）
+
+const LOOKS                                                                      = {
+  plain: { skin: '#ffd0b6', wall: '#f4b89d', hair: '#5f484c', bend: [18, -30], rib: [4, 56] },
+  baby: { skin: '#ffdcda', wall: '#fbbfc2', hair: '#d8ab72', bend: [10, 20], rib: [2, 70] },
+  tan: { skin: '#d08f66', wall: '#c98560', hair: '#2f2a35', ring: true, bend: [-38, -22], rib: [5, 48] },
+  old: { skin: '#efd2a4', wall: '#e3bd8b', hair: '#aeb2bb', ear: 'long', bend: [30, 26], rib: [6, 40] },
+  elf: { skin: '#c4dcae', wall: '#a6c596', hair: '#6b4f86', ear: 'elf', bend: [-24, -44], rib: [7, 34] },
+  elephant: { skin: '#b7bcc5', wall: '#c9a0a3', hair: '#7f8a86', ear: 'elephant', bend: [14, 16], rib: [5, 80] },
+};
+
 // ── 中身の並び ─────────────────────────────────────────
 // 大物の場所。z: 上から進んだときの深さ、a: 上から見て寄っている向き。形は遊ぶたびに変わり、plugs.js の makePlug が種（数）から作る
 const SEATS = [{ z: 396, a: -2.3 }, { z: 892, a: -.62 }, { z: 1484, a: 2.5 }], SEATS5 = [{ z: 1150, a: -.62 }], SEATS4 = [{ z: 700, a: -2.3 }, { z: 1300, a: -.62 }], SEATS3 = [{ z: 560, a: -2.3 }, { z: 1330, a: -.62 }]; let PLUGS               = [];
-// レベル2の大物。しかけをその場で作ると解けないものが混ざるので、test/level2.mjs で流して合格した種だけを並べる
-const KNOTS = [[1, 2, 7, 8, 11, 13, 14, 17, 18, 19, 21, 22], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], [303, 304, 307, 310, 316, 502, 504, 505, 507, 512, 513, 710, 711, 713, 715]], knot = (seed        , i        ) => makePlug(seed, i, { weave: i, size: i ? 1 : 0 });
-// レベル3の大物。同じように、test/level3.mjs で流して合格した種だけを並べる
-const HOOKS = [Array.from({ length: 20 }, (_, i) => i + 1), [7, 11, 12, 52, 53, 56, 106, 112, 118, 153, 155, 161, 164, 167]], hook = (seed        , i        ) => makePlug(seed, i, { bend: i, size: i });
-// レベル5の大物。test/level5.mjs で、4通りの道具の組のどれでも、まるごと抜けるものを選ぶ
-const TANGLES = [1, 3, 5, 9, 12, 13, 28, 53], tangle = (seed        ) => makePlug(seed, 2, { bend: 2, size: 2 });
-const deal = (seed        )               => { const r = rnd(seed % 2147483646 + 1); r(); const one = (a          ) => a[r() * a.length | 0]; return rule().seats.map((seat, i) => ({ ...(level === 2 ? knot(one(KNOTS[i]), i) : level === 3 ? hook(one(HOOKS[i]), i) : level === 5 ? tangle(one(TANGLES)) : makePlug(seed, level === 4 ? i + 1 : i)), ...seat })); };
+// 乾いた所とねばる所が入り組んだ大物（レベル4の1つ目）。しかけをその場で作ると解けないものが混ざるので、test/level2.mjs で流して合格した種だけを並べる
+const KNOTS = [[1, 2, 7, 8, 11, 13, 14, 17, 18, 19, 21, 22], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], [303, 304, 307, 310, 316, 502, 504, 505, 507, 512, 513, 710, 711, 713, 715]], knot = (seed        , i        )       => ({ ...makePlug(seed, i, { weave: i, size: i ? 1 : 0 }), tune: { gooMelt: .75, pass: .22, flat: .9 }, tank: 13 });
+// 曲がり角の大物（レベル4の2つ目）。同じように、test/level3.mjs で流して合格した種だけを並べる
+const HOOKS = [Array.from({ length: 20 }, (_, i) => i + 1), [7, 11, 12, 52, 53, 56, 106, 112, 118, 153, 155, 161, 164, 167]], hook = (seed        , i        )       => ({ ...makePlug(seed, i, { bend: i, size: i }), tune: { flat: .9, pluckWet: .25 }, tank: 6 });
+// ねばりと曲がり角を合わせた大物（レベル4の3つ目）。test/level5.mjs で、4通りの道具の組のどれでも、まるごと抜けるものを選ぶ
+const TANGLES = [1, 3, 5, 9, 12, 13, 28, 53], tangle = (seed        )       => ({ ...makePlug(seed, 2, { bend: 2, size: 2 }), tune: { flat: .9, thin: .12 }, tank: 20 }); // 両側を細くすると、曲がり角だけのものより折れやすい
+// かみ合った2つ（レベル5）。test/level8.mjs で、いちばん短い解き方の手数を調べて選んだ種
+const RINGS = [[7, 14, 23, 24, 39, 42, 54, 57, 58, 59, 66, 70, 77, 84, 98, 103, 104, 105, 115, 117], [126, 236, 323, 433, 520, 534, 678, 688, 709, 728, 771, 850]], ring2 = (seed        , i        )       => ({ ...makeTwins(seed, i), tank: 4 });
+// ふくらむ大物。test/level7.mjs で流して合格した種だけを並べる
+const SPONGES = [[3, 5, 6, 9, 10], [2, 3, 5, 6, 11, 12, 23, 32]], sponge = (seed        , i        )       => ({ ...makePlug(seed, i, { weave: 3 + i, size: 1 }), tune: { gooMelt: .75, pass: .16, flat: .95 }, tank: 12 }); // まだどのレベルにも入れていない
+const deal = (seed        )               => { const r = rnd(seed % 2147483646 + 1); r(); const one = (a          ) => a[r() * a.length | 0]; return LEVELS[level - 1].seats.map(({ make, ...at }) => ({ ...make(seed, one), ...at })); };
 const MM = .068, SIZES = ['', '大きい！', 'とんでもなく大きい！']; // 断面の長さを、見せる長さ（mm）に直す
 // 小さいもの [向き, 深さ, 大きさ]。向きは右が0で時計回り。輪に並ぶと歯のように見えるので、片寄せて、大きさも散らす。16より大きいものは、雑にこすると割れる
-const FLAKES = [[1.9, 36, 13], [.5, 98, 11], [2.85, 196, 21], [1.2, 262, 10], // 1つ目の大物まで
-  [2.2, 652, 12], [.2, 706, 24], [2.75, 762, 10], [1.4, 806, 14], // 2つ目まで
-  [-.35, 1196, 11], [2.6, 1246, 26], [1.1, 1316, 13], [-2.8, 1360, 20], [.4, 1374, 10]]; // 3つ目まで
-const FLAKES2 = [[.8, 60, 14], [2.6, 150, 22], [1.5, 250, 11], [2.9, 660, 12], [.4, 720, 20], [1.8, 800, 13], [2.3, 1220, 25], [.6, 1350, 12]];
-const FLAKES3 = [[2.4, 70, 12], [.7, 160, 23], [1.7, 290, 11], [2.7, 420, 14], [.3, 830, 12], [2.1, 930, 25], [1.2, 1080, 10], [2.8, 1190, 15]];
-const FLAKES4 = [[2.5, 60, 13], [.7, 190, 20], [1.9, 480, 12], [.3, 890, 21], [2.6, 1090, 12], [1.6, 1500, 14]];
-// 薄いもの。a と z は上からの場所。films は、あとに書いたものが上にのる
-                                                                          // cap: 大物の頭にかぶさっているもの
-const FLAKES5 = [[2.4, 60, 14], [.6, 210, 22], [2.8, 390, 11], [.4, 660, 24], [2.5, 760, 12], [1.2, 930, 15]];
-const SHEETS5           = [{ a: 1.6, z: 540, films: [{ at: [0, -6], size: [112, 96], ends: 2, dots: 3, seams: 2 }] }, { a: 0, z: 0, cap: true, films: [{ at: [0, 0], size: [104, 98], ends: 1, dots: 3, seams: 0 }] }];
-const SHEETS           = [{ a: 1.5, z: 330, films: [{ at: [0, 0], size: [88, 70], ends: 1, dots: 0, seams: 0 }] },
-  { a: 1.7, z: 990, films: [{ at: [0, -6], size: [122, 104], ends: 2, dots: 4, seams: 2 }] },
-  { a: 1.35, z: 1640, films: [{ at: [-34, 56], size: [108, 92], ends: 1, dots: 3, seams: 0 }, { at: [30, -62], size: [112, 90], ends: 2, dots: 3, seams: 2 }] }];
-// レベル。sheets: 薄いもの、filmTank: 薄いもの1か所ごとの液の量（書かなければ、大物と同じ残りを使う）、seats: 大物の場所、tank: 液の量（滴）。大物を1つ取るたびに満タンに戻る。bag: 選べるもちものの数。tune: SIDE から変える数字。レベル2は、断面だけだったころのレベル2の数字
-const TUNE5 = { flat: .9, thin: .12 }; // レベル5の大物の丈夫さ。両側を細くすると、レベル3より折れやすい
-const LEVELS                                                                                                                                                                           = [{ name: 'はじめての耳', seats: SEATS, tank: 20, flakes: FLAKES }, { name: '乾きとねばり', seats: SEATS, tank: 13, flakes: FLAKES2, tune: { gooMelt: .75, pass: .22, flat: .9 } }, { name: '曲がり角', seats: SEATS3, tank: 6, bag: 1, flakes: FLAKES3, tune: { flat: .9, pluckWet: .25 } }, { name: '薄い膜', seats: SEATS4, tank: 13, filmTank: 6, bag: 1, sheets: SHEETS, flakes: FLAKES4 }, { name: '全部入り', seats: SEATS5, tank: 20, sheets: SHEETS5, bag: 1, flakes: FLAKES5, tune: TUNE5 }];
+                                                                          // 薄いもの。a と z は上からの場所。films は、あとに書いたものが上にのる。cap: いちばん奥の大物の頭にかぶさっているもの
+                                                                                                      // 大物の場所と、作り方。one: 合格した種の一覧から1つ選ぶ
+// レベル。1つごとに、新しい取り方が1つ出る。seats: 大物、sheets: 薄いもの、flakes: 小さいもの、tank: 液の量（滴）。大物がそれぞれの量を持っていれば、そちらを使う。大物を1つ取るたびに満タンに戻る。filmTank: 薄いもの1か所ごとの液の量（書かなければ、次の大物と同じ残りを使う）、bag: 選べるもちものの数、look: 耳の見た目
+
+const LEVELS          = [
+  { name: 'はじめての耳', tank: 20, look: LOOKS.plain, seats: [{ z: 396, a: -2.3, make: seed => makePlug(seed, 0) }, { z: 960, a: 2.5, make: seed => makePlug(seed, 2) }],
+    flakes: [[1.9, 36, 13], [2.85, 196, 21], [1.2, 262, 10], [2.2, 652, 12], [.2, 706, 24], [1.4, 806, 14]] },
+  { name: '薄い膜', tank: 13, filmTank: 6, look: LOOKS.baby, seats: [{ z: 1130, a: -.62, make: seed => makePlug(seed, 1) }],
+    sheets: [{ a: 1.5, z: 330, films: [{ at: [0, 0], size: [88, 70], ends: 1, dots: 0, seams: 0 }] }, { a: 1.7, z: 780, films: [{ at: [0, -6], size: [122, 104], ends: 2, dots: 4, seams: 2 }] }, { a: 1.35, z: 1500, films: [{ at: [-34, 56], size: [108, 92], ends: 1, dots: 3, seams: 0 }, { at: [30, -62], size: [112, 90], ends: 2, dots: 3, seams: 2 }] }],
+    flakes: [[2.5, 60, 13], [.7, 170, 20], [1.9, 520, 12], [2.6, 930, 21]] },
+  { name: 'ずるずる', tank: 12, bag: 1, look: LOOKS.tan, seats: [{ z: 480, a: -2.3, make: seed => makeChain(seed, 0) }, { z: 1080, a: 2.5, make: seed => makeChain(seed, 1) }],
+    flakes: [[.7, 70, 20], [2.4, 170, 12], [1.7, 300, 11], [.4, 740, 23], [2.1, 880, 12]] },
+  { name: 'ねばりと曲がり角', tank: 20, bag: 1, look: LOOKS.old, seats: [{ z: 420, a: 2.5, make: (_, one) => knot(one(KNOTS[0]), 0) }, { z: 880, a: -2.3, make: (_, one) => hook(one(HOOKS[0]), 0) }, { z: 1400, a: -.62, make: (_, one) => tangle(one(TANGLES)) }],
+    sheets: [{ a: 0, z: 0, cap: true, films: [{ at: [0, 0], size: [104, 98], ends: 1, dots: 3, seams: 0 }] }],
+    flakes: [[2.6, 60, 14], [.7, 170, 22], [2.2, 620, 12], [.5, 700, 20], [1.5, 1080, 12], [2.7, 1200, 24]] },
+  { name: '知恵の輪', tank: 4, bag: 1, look: LOOKS.elf, seats: [{ z: 480, a: 2.5, make: (_, one) => ring2(one(RINGS[0]), 0) }, { z: 1160, a: -2.3, make: (_, one) => ring2(one(RINGS[1]), 1) }],
+    flakes: [[.6, 70, 21], [2.7, 180, 12], [1.5, 300, 14], [2.3, 740, 24], [.9, 900, 12]] },
+  { name: 'ゾウの耳', tank: 10, bag: 1, look: LOOKS.elephant, seats: [{ z: 620, a: -.62, make: seed => makeGiant(seed) }],
+    flakes: [[1.9, 60, 22], [.5, 170, 14], [2.7, 280, 25], [1.3, 390, 13]] },
+];
 let level = 1, tank = 0;
 
 // ── 道具の強化 ─────────────────────────────────────────
-// レベルを初めて取り終えるたびに、1つ選ぶ。side、above、sheet は、上の数字に掛ける倍率。tank は液の量に掛ける
+// レベルを初めて取り終えるたびに、1つ選ぶ。数字を上げるだけにせず、持つと手の動かし方が変わるものにする。効く所は has('…') で書く。数字は GEAR。side、above、sheet は、上の数字に掛ける倍率。tank は液の量に掛ける
 // 強化しなくても、どのレベルも考えれば解ける。強化しても、考えない引き方では抜けないことを test/gear.mjs で見る
 
                                                                                                                                                                           // tool: どの道具の強化か（4 と 5 は、もちもの）
-const GEARS         = [ // snapT を延ばすときは、cupSlip も同じだけ延ばす。折れる前に必ず滑ると、詰まる
-  { id: 'tank', tool: 0, name: '大きいスポイト', what: '液が4割多く入る', tank: 1.4 },
-  { id: 'melt', tool: 0, name: 'しみこむ液', what: 'ねばる所も、黒いこぶも、薄いものも早くゆるむ', side: { gooMelt: 1.3, dissolve: 1.4, dissolveStrong: 1.5, soften: .82 }, sheet: { steep: 1.4 } },
-  { id: 'soft', tool: 1, name: 'やわらかい耳かき', what: '少し速くこすっても、耳が痛がらない', side: { painFrom: 1.3, pain: .55, dig: .5, rough: 1.25 }, above: { painFrom: 1.3, pain: .55, bare: .5, rough: 1.25 } },
-  { id: 'fine', tool: 1, name: '先の細い耳かき', what: '頑固な粒が早く外れ、塊をこすっても傷みにくい', side: { scrapeStrong: 1.9, rubThin: .4, rubCrack: .4, flinchCrack: .5 } },
-  { id: 'grip', tool: 2, name: 'すべりにくい吸盤', what: '長く引いても、頭から外れにくい', side: { cupSlip: 2.5, cupCapWet: 1.2 } },
-  { id: 'cushion', tool: 2, name: 'やさしい吸盤', what: '折れそうになってから、折れるまでが長い', side: { snapT: 1.5, cupSlip: 1.5, linkB: 1.06, linkBWet: 1.15 } },
-  { id: 'flat', tool: 3, name: '先の平たいピンセット', what: '薄いものが破れにくく、断面でも早く外せる', side: { pinch: 1.5, pinchGoo: 1.5, pluck: .6, tongs: 1.12 }, sheet: { limit: 1.15, stretch: 1.4, rock: 1.3 } },
+const GEARS         = [
+  { id: 'motor', tool: 1, name: '電動の耳かき', what: '当てているだけで、こすれる。動かさなくてよい' },
+  { id: 'hold', tool: 2, name: 'はりつく吸盤', what: '指を離しても、引いたまま残る。ほかの道具を使える' },
+  { id: 'spring', tool: 3, name: 'ばねのピンセット', what: 'つまんで引いたまま指を止めると、ひとりでにゆすってほぐす' },
+  { id: 'foam', tool: 0, name: '泡の液', what: '落ちた所で泡になり、待つほど広がる。量も少し多い', tank: 1.25 },
+  { id: 'fork', tool: 1, name: '二股の耳かき', what: '断面で塊のまん中に当てると、両側を同時にこする' },
+  { id: 'wide', tool: 2, name: '口の広い吸引', what: '上からの小さいものを、まわりごとまとめて吸う' },
 ];
 // もちもの。液、耳かき、吸引、ピンセットの4つは、どのレベルでも必ず使える。それ以外を、レベルを始める前に選ぶ。いくつ持てるかは LEVELS の bag
 const ITEMS         = [
-  { id: 'swab', tool: 4, name: '綿棒', what: 'ぬらしすぎた所を乾かし、吸った液を少し戻す' },
-  { id: 'light', tool: 5, name: '耳のライト', what: '暗い奥が遠くまで見え、断面では塊の下まで見える', above: { light: 1.4 } },
+  { id: 'swab', tool: 4, name: '綿棒', what: 'ねらった所だけぬらせる。小さいものはまとめて取れる' },
+  { id: 'light', tool: 5, name: '耳のライト', what: 'くっつき、割れやすい所、通れるこぶが透けて見える', above: { light: 1.4 } },
 ];
 let bag           = [], packing = false; // bag: 選んだもちもの、packing: 選んでいるところ
-const OFFERS = [['tank', 'soft', 'grip'], ['flat', 'fine', 'cushion']]; // 何回目に、どれを出すか。そのあとは、選ばなかったものが全部出る
-const SWAB = { draw: 1.1, back: 1.4, calm: .45 }; // 綿棒: 1秒に吸うぬれ具合、1滴戻るまでに吸う量、赤みが引く早さ
+const OFFERS = [['motor', 'hold', 'spring'], ['foam', 'fork', 'wide']]; // 何回目に、どれを出すか。そのあとは、選ばなかったものが全部出る
+const SWAB = { draw: 1.1, give: .6, load: .35, full: .7, calm: .45, near: 46, film: 30, soak: 1.8, spread: 36 }; // 綿棒: 1秒に吸うぬれ具合と、ぬらすぬれ具合、1滴でぬらせる量、ぬらせる上限、赤みが引く早さ、ふれる広さ。壁の正面では、なでる半径、しみる速さ、1滴でぬらせる量
+const GEAR = { motor: 210, held: .62, fork: .6, forkUp: 60, forkDown: 90, bubble: 2.6, bubbleMax: 7, froth: .2, first: .65, frothFilm: .3, frothGrow: 9, rest: 70, twitch: .34, jolt: .08, wide: 92 }; // 強化の効き方。電動: 指を止めていても出る速さ。はりつく吸盤: 手を離したときに残る力（滑る力に対する割合）。二股: 片側ずつの効きと、届く上下。泡: 1滴でもつ秒数、重ねたときの上限、1秒にしみる量、落ちた瞬間にしみる割合、薄いものにしみる量と広がる速さ。ばね: 止まっているとみなす速さ、ゆれる間隔、断面で1回にゆるむ量。広い吸引: 届く広さ
 const has = (id        ) => path.gear.includes(id), mine = () => GEARS.filter(q => has(q.id)), carry = (id        ) => !packing && !!LEVELS[level - 1].bag && bag.includes(id); // carry: いま、もちものとして持っているか
 const times =                   (base   , key                            )    => { const o = { ...base }                                     ; for (const q of [...mine(), ...ITEMS.filter(q => carry(q.id))]) for (const [k, v] of Object.entries(q[key] ?? {})                      ) { const w = o[k]; o[k] = Array.isArray(w) ? w.map(n => n * v) : w * v; } return o     ; };
 const PLAIN = { above: { ...ABOVE }, sheet: { ...SHEET } }, equip = () => { Object.assign(ABOVE, times(PLAIN.above, 'above')); Object.assign(SHEET, times(PLAIN.sheet, 'sheet')); }; // 断面の数字は、大物を開くときに掛ける
-const rule = () => { const r = LEVELS[level - 1], k = mine().reduce((a, q) => a * (q.tank ?? 1), 1); return k === 1 ? r : { ...r, tank: Math.round(r.tank * k), filmTank: r.filmTank && Math.round(r.filmTank * k) }; };
+const more = () => mine().reduce((a, q) => a * (q.tank ?? 1), 1), rule = () => { const r = LEVELS[level - 1], k = more(); return k === 1 ? r : { ...r, tank: Math.round(r.tank * k), filmTank: r.filmTank && Math.round(r.filmTank * k) }; };
+const full = () => { const b = above.next(), own = b && PLUGS[b.plug].tank; return own ? Math.round(own * more()) : rule().tank; }; // 満タンの量。次の大物が決める
 
 // ── 共通 ─────────────────────────────────────────────
 const clamp = (v        , a        , b        ) => v < a ? a : v > b ? b : v, lerp = (a        , b        , t        ) => a + (b - a) * t;
@@ -118,20 +143,25 @@ let mode                            = 'above', turn              = null, tool = 
 let tray       , fly          , tornAll        , winces        , broke      = '', slow = 0, hold = 0, hint = '', hintT = 0, nudge = -1, nudgeT = 0, finger                = null;
 const live = document.getElementById('live') ;
 const say = (s        , t = 3.2) => { hint = s; hintT = s ? t : 0; if (s) live.textContent = s; };
-const dry = () => { if (hintT <= 0) say(level === 5 ? '液を使い切った。あとは、ほかの道具で取る' : '液を使い切った。次の大物までは、こすって、引いて取る', 3); };
+const dry = () => { if (hintT <= 0) say(above.bigs().length < 2 ? '液を使い切った。あとは、ほかの道具で取る' : '液を使い切った。次の大物までは、こすって、引いて取る', 3); };
 // 点。大きさ（mm²）に、大物は長さ（mm）を、小さいものは40をかける。薄いものは、大きさの1.5乗に8をかける。割ると減るので、割って個数を増やしても得にならない
 const points = (i     ) => Math.round((i.kind === 'film' ? i.mm2 ** 1.5 * 8 : i.kind === 'big' ? i.area * MM * MM * i.mm : Math.PI * (i.r * MM) ** 2 * 40) / 10) * 10, yen = (n        ) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
-const HIGH = 'mimihori.high'; let gains                                                   = [], beat = false; // gains: 取った所に出す点、beat: 今回、そのレベルの最高点をこえた
-const highs                         = (() => { try { const o = JSON.parse(localStorage.getItem(HIGH) ) ?? {}; return Object.fromEntries(Object.entries(o).filter(([, v]) => Number.isFinite(v)))                          ; } catch { return {}; } })();
-// どこまで進んだか。done: 取り終えたレベル（1から順に）、owed: まだ選んでいない強化の数、gear: 選んだ強化。この端末にだけ残す
-const PATH = 'mimihori.path'; let path                                                 = (() => {
-  try { const o = JSON.parse(localStorage.getItem(PATH) ), n = (v         ) => clamp(Math.floor(Number(v)) || 0, 0, LEVELS.length); if (o) return { done: n(o.done), owed: n(o.owed), gear: GEARS.map(q => q.id).filter(id => Array.isArray(o.gear) && o.gear.includes(id)) }; } catch {}
-  let done = 0; while (done < LEVELS.length && highs[done + 1]) done++; return { done, owed: done, gear: [] }; // 順に開くようになる前から遊んでいた人は、取り終えた所から。強化もその分だけ選べる
+const HIGH = 'mimihori.high2'; let gains                                                   = [], beat = false; // gains: 取った所に出す点、beat: 今回、そのレベルの最高点をこえた
+const scores = (key        )                         => { try { const o = JSON.parse(localStorage.getItem(key) ) ?? {}; return Object.fromEntries(Object.entries(o).filter(([, v]) => Number.isFinite(v)))                          ; } catch { return {}; } }, highs = scores(HIGH);
+// レベルを並べ直す前の最高点。もとのレベル1はレベル1、もとの2と3はレベル4に見せる。前の版に戻しても使えるように、書きかえない
+const OLD = scores('mimihori.high'), before = (lv        ) => lv === 1 ? OLD[1] ?? 0 : lv === 4 ? Math.max(OLD[2] ?? 0, OLD[3] ?? 0) : 0;
+// どこまで進んだか。done: ここまでの次のレベルまで開いている、clear: 取り終えたレベル、owed: まだ選んでいない強化の数、gear: 選んだ強化。この端末にだけ残す
+
+const tidy = (o               )       => { const n = (v         ) => clamp(Math.floor(Number(v)) || 0, 0, LEVELS.length), done = n(o.done); return { done, clear: LEVELS.map((_, i) => i + 1).filter(k => Array.isArray(o.clear) ? o.clear.includes(k) && k <= done : k <= done), owed: n(o.owed), gear: GEARS.map(q => q.id).filter(id => Array.isArray(o.gear) && o.gear.includes(id)) }; };
+const PATH = 'mimihori.path2'; let path       = (() => {
+  try { const o = JSON.parse(localStorage.getItem(PATH) ); if (o) return tidy(o); } catch {}
+  let was = Object.keys(OLD).length > 0; try { was ||= +localStorage.getItem('mimihori.longest')  > 0; } catch {} return was ? tidy({ done: 3, clear: OLD[1] ? [1] : [], owed: OLD[1] ? 1 : 0 }) : tidy({}); // 並べ直す前は、いまのレベル1と4にあたるものを自由に選べた。閉じないように、4まで開けておく。始まりは、まだ取り終えていない所から
 })();
-const savePath = () => { try { localStorage.setItem(PATH, JSON.stringify(path)); } catch {} }, opened = (n        ) => n <= path.done + 1, latest = () => Math.min(path.done + 1, LEVELS.length);
+const after = (lv        ) => lv < LEVELS.length ? lv + 1 : 0; // 次のレベル（なければ 0）
+const savePath = () => { try { localStorage.setItem(PATH, JSON.stringify(path)); } catch {} }, opened = (n        ) => n <= path.done + 1, latest = () => LEVELS.findIndex((_, i) => !path.clear.includes(i + 1)) + 1 || LEVELS.length;
 let picking                        = null, cand = ''; // picking: 強化を選んでいるところ（to: そのあと始めるレベル）、cand: 選びかけているもの
 const offers = () => { const left = GEARS.filter(q => !has(q.id)), now = OFFERS[path.gear.length]?.map(id => left.find(q => q.id === id)).filter(q => !!q) ?? []; return now.length ? now : left; };
-const climb = () => { if (level !== path.done + 1) return; path.done++; if (offers().length) path.owed++; savePath(); }; // 初めて取り終えた
+const climb = () => { if (path.clear.includes(level)) return; path.clear = [...path.clear, level].sort((a, b) => a - b); path.done = Math.max(path.done, level); if (offers().length) path.owed++; savePath(); }; // 初めて取り終えた
 const visit = (lv        ) => { if (path.owed) { picking = { to: lv }; cand = ''; } else reset(undefined, lv); }; // 選んでいない強化があれば、先にそれを選ぶ
 const takeGear = () => { if (!picking || !offers().some(q => q.id === cand)) return; path = { ...path, owed: path.owed - 1, gear: [...path.gear, cand] }; savePath(); const q = GEARS.find(q => q.id === cand) , { to } = picking; picking = null; snd.lifted(true); visit(to); if (!picking) say(`レベル${to}　${LEVELS[to - 1].name}。${q.name}を持った`, 4); };
 const total = () => tray.reduce((a, i) => a + points(i), 0), settle = () => { const n = total(), was = highs[level] ?? 0; beat = n > was && was > 0; if (n > was) { highs[level] = n; try { localStorage.setItem(HIGH, JSON.stringify(highs)); } catch {} } };
@@ -140,7 +170,8 @@ const toTray = (i     , x        , y        ) => { if (!hero(i)) gains.push({ x:
 
 // 大物がまるごと取れたら、ティッシュに置いて長さを見せる。これまでで一番長いものは、この端末にだけ残す
 const KEY = 'mimihori.longest'; let show                                                             = null, fresh = false, best = (() => { try { return Math.max(0, Math.min(999, +localStorage.getItem(KEY)  || 0)); } catch { return 0; } })(), mark = best; // mark: この回を始めたときの記録、fresh: 今回、それをこえた
-const present = (i       ) => { const d = calm ? 1.5 : [1.35, 1.65, 2.1][i.grade], top = i.mm > best, record = top && mark > 0; if (top) { best = i.mm; try { localStorage.setItem(KEY, best                     ); } catch {} } if (record) fresh = true; show = { i, t: 0, d, record }; snd.big(i.grade, show.record); live.textContent = `${SIZES[i.grade]}${i.mm}mm${show.record ? '。これまでで一番長い' : ''}`; return d; };
+const sizeText = (i       , k = 1) => i.cm ? `${Math.round(i.cm * k)}cm` : `${Math.round(i.mm * k)}mm`; // cm: 目もりのちがう、ゾウの耳のもの
+const present = (i       ) => { const d = calm ? 1.5 : [1.35, 1.65, 2.1][i.grade], top = !i.cm && i.mm > best, record = top && mark > 0; if (top) { best = i.mm; try { localStorage.setItem(KEY, best                     ); } catch {} } if (record) fresh = true; show = { i, t: 0, d, record }; snd.big(i.grade, show.record); live.textContent = `${SIZES[i.grade]}${sizeText(i)}${show.record ? '。これまでで一番長い' : ''}`; return d; };
 
 const cv = document.getElementById('c')                     , screen = cv.getContext('2d') ; let g = screen;
 let W = 390, H = 844, U = 1, DPR = 1;
@@ -245,6 +276,10 @@ const reel = (() => {
 })();
 const hex = (h        ) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), toHex = (p          ) => '#' + p.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
 const mix = (a        , b        , t        ) => { const p = hex(a), q = hex(b); return toHex(p.map((v, i) => lerp(v, q[i], t))); };
+// base を to に置きかえたとき、c がどの色になるか。base より明るい色は白へ寄せ、暗い色は同じ割合で暗くする
+const shift = (c        , base        , to        ) => { const p = hex(c), q = hex(base), light = (p[1] + p[2] - q[1] - q[2]) / (510 - q[1] - q[2]); return light > 0 ? mix(to, '#ffffff', light) : toHex(hex(to).map((v, i) => v * p[i] / q[i])); };
+let tones                                                                              = null; // 見た目に合わせて直した色。見た目が変わったら作り直す
+const dyed = (c        , on                 ) => { const { look } = LEVELS[level - 1]; if (tones?.look !== look) tones = { look, skin: new Map(), wall: new Map() }; let v = tones[on].get(c); if (!v) { v = shift(c, LOOKS.plain[on], look[on]); tones[on].set(c, v); } return v; }, tint = (c        ) => dyed(c, 'skin'), deepTint = (c        ) => dyed(c, 'wall'); // tint: 耳の外側と切り口、deepTint: 穴の中。どちらもレベル1の色で書く
 const FONT = '"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif', BIG = '"Mochiy Pop One","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif';
 const text = (t        , x        , y        , px        , c        , align                  = 'left', f = FONT, w = 700) => { g.font = `${w} ${px}px ${f}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = c; g.fillText(t, x, y); };
 const round = (x        , y        , w        , h        , r        ) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -292,6 +327,12 @@ const snd = (() => {
     tear(w        ) { hit(w > .5 ? 500 : 2400, 1, 1, .16, 'bandpass', w > .5 ? 1500 : 400); tone(160, 60, .5, .14); },
     drop() { const p = .9 + Math.random() * .3; tone(620 * p, 1500 * p, .17, .07); },
     fizz: () => hit(5200 + Math.random() * 3500, 7, .07, .015),
+    poko(r        , wet        , run = 0) { const f = lerp(420, 130, clamp((r - 9) / 32, 0, 1)) * (1 + Math.min(run, 8) * .07); tone(f * .7, f * 2.3, .5, .1); tone(f * .5, f * .3, .45, .14, .01); hit(f * 3, 1.6, .5, .08, 'bandpass', f * 1.3); if (wet > .3) hit(500, 3, .35, .14, 'bandpass', 1500, .03); },
+    goso() { tone(95, 40, .95, .4); tone(190, 720, .6, .16); hit(260, .8, .95, .35, 'bandpass', 90); hit(700, 2, .6, .3, 'bandpass', 1700, .05); },
+    whiten: (k        ) => hit(lerp(1500, 3300, k) + Math.random() * 300, 14, .12 + .3 * k, .03), twang() { tone(700, 190, .4, .16, 0, 'triangle'); hit(2600, 1.2, .8, .06); }, loose() { hit(900, 1.4, .5, .12, 'bandpass', 2600); tone(300, 470, .15, .08); },
+    rip2(hard         ) { hit(1500, .8, 1, .1, 'bandpass', 260); tone(hard ? 150 : 210, 50, .8, .2); hit(280, 1, .8, .22, 'bandpass', 90, .02); if (hard) hit(900, 2, .5, .18, 'bandpass', 2200, .05); }, groan(k        ) { const f = lerp(90, 190, k) + Math.random() * 40; hit(f * 6, 9, .2 + k * .3, .07, 'bandpass', f * 9); tone(f, f * 1.35, .14 + k * .16, .12); }, thud() { tone(80, 42, .7, .16); hit(190, 1, .5, .1, 'bandpass', 80); },
+    saved() { tone(392, 494, .1, .14, 0, 'triangle'); tone(587, 0, .07, .2, .08, 'triangle'); }, // ゆるめて、もちなおした
+    boom() { tone(60, 24, 1, .7); hit(150, .6, 1, .6, 'bandpass', 50, .02); tone(130, 900, .5, .22, .03); [330, 262, 392].forEach((f, i) => tone(f, f * 1.25, .16, .34, .5 + i * .13)); }, // 特大が抜けた。最後は、ゾウのひと声
     grip() { tone(520, 210, .25, .07); hit(700, 2, .3, .05); }, slip() { tone(260, 760, .3, .08); hit(900, 1.4, .4, .06); },
     pop(size        , wet        ) {
       tone(95, 42, .95, .34); tone(210, lerp(980, 640, wet), .8, .13); tone(420, lerp(1700, 900, wet), .3, .08, .012);
@@ -313,6 +354,252 @@ const snd = (() => {
 const buzz = (p                ) => { try { navigator.vibrate?.(p); } catch {} };
 
 // ── 断面: 大物を1つ、隙間を作って、踏ん張って、抜く ──────────────────
+// ── 引き出す大物: つながったもの（chain）と、特大のもの（giant） ─────────────────
+// どちらも断面だが、節とばねの side とは別の動きを持つ。side が、大物の種類を見て、こちらへ渡す。座標は side と似せてあるが、別のもの
+// 肌の色。断面の耳の絵は、ここからだけ色を取る
+                                                                                                                                                                                 // fold: しわ
+const FLESH        = { hair: '#5f484c', edge: '#e9ac91', rim: '#ffe0cc', ear: '#fbbfa3', bowl: ['#8a625c', '#c89482', '#f0b096'], face: ['#fcc3a7', '#eda58c'], line: 'rgba(255,224,204,.34)', lining: '#fff0e2', lip: '#f7b9a0', hole: ['158,112,100', '#7c5854', '#4d383d', '#3a292f'] };
+const HIDE        = { hair: '#5f484c', edge: '#6b717d', rim: '#b7bcc5', ear: '#9aa0ab', bowl: ['#7d5a5e', '#b08488', '#c79c9d'], face: ['#9aa0ab', '#838995'], line: 'rgba(214,178,178,.5)', lining: '#ecd3d0', lip: '#d9b3b2', hole: ['140,100,104', '#6e5054', '#45343b', '#33262d'], fold: '#7f8591' };
+const flesh = (() => { let was              = null, F = FLESH; return () => { const { look } = LEVELS[level - 1]; if (look === was) return F; was = look; const d = deepTint, q = FLESH; // レベルの見た目に合わせた肌の色
+  return F = { hair: look.hair, edge: tint(q.edge), rim: tint(q.rim), ear: tint(q.ear), bowl: [d(q.bowl[0]), d(q.bowl[1]), tint(q.bowl[2])], face: q.face.map(tint), line: q.line, lining: d(q.lining), lip: d(q.lip), hole: [hex(d('#9e7064')).join(), ...q.hole.slice(1).map(d)] }; }; })();
+
+const gearOf = (k                   ) => mine().reduce((a, q) => a * (q.side?.[k] ?? 1), 1); // 強化の倍率。side と同じ項目のものを、こちらでも効かせる
+const grits = (bits        , x        , y        , n        , pow        , c         ) => { for (let i = 0; i < n && bits.length < 110; i++) { const a = Math.random() * TAU, v = pow * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - pow * .4, r: 1.6 + Math.random() * 3.4, a, t: 0, c: c ?? (Math.random() < .5 ? '#f3cf86' : '#c98a35') }); } };
+const drawGrits = (bits        , drops      , rings                                                  ) => {
+  for (const b of bits) { g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.globalAlpha = clamp((5 - b.t) * 1.4, 0, 1); g.fillStyle = b.c; g.fillRect(-b.r, -b.r * .7, b.r * 2, b.r * 1.4); g.restore(); }
+  for (const d of drops) { g.beginPath(); g.moveTo(d.x, d.y - 11); g.quadraticCurveTo(d.x + 7, d.y + 2, d.x, d.y + 5); g.quadraticCurveTo(d.x - 7, d.y + 2, d.x, d.y - 11); g.fillStyle = '#8ee3fa'; g.fill(); }
+  for (const r of rings) { const k = r.t / .45; g.beginPath(); g.arc(r.x, r.y, r.r * (1 - (1 - k) ** 3), 0, TAU); stroke(9 * (1 - k), `rgba(255,243,207,${(1 - k) * .8})`); }
+};
+const wince = (t        , x        , y        ) => { if (t > .75) return; const k = Math.min(1, t / .1); g.save(); g.globalAlpha = 1 - smooth(.5, .75, t); g.translate(x, y - t * 14); g.rotate(-.14); g.scale(.6 + k * .45, .6 + k * .45); g.font = `400 34px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#a8404c'; g.strokeText('ビクッ', 0, 0); g.fillStyle = '#fff3df'; g.fillText('ビクッ', 0, 0); g.restore(); };
+// 道具。P: 先から手元への4点、wide: 太さの倍率、open: 先の開き、side: 耳かきの向き
+const drawGrip = (P            , wide        , open        , side        , wet        ) => {
+  const [x, y] = P[0], line = (w        , c        , o = 0, d = 0) => { g.beginPath(); g.moveTo(P[0][0] + o, P[0][1] + d); g.bezierCurveTo(P[1][0] + o * 1.6, P[1][1], P[2][0] + o * 1.4, P[2][1], P[3][0] + o * .5, P[3][1]); stroke(w * wide, c); }; g.lineCap = g.lineJoin = 'round';
+  if (tool === 3) for (const [d, c] of [[1, '#8fc7c9'], [-1, '#cdeeea']]                      ) { line(9, '#3a6f78', d * open); line(5.5, c, d * open); }
+  else if (tool === 1) { line(9, '#8a5a2a'); line(6, '#ecc680'); g.beginPath(); g.ellipse(x + side * 3, y + 1, 8 * wide, 5 * wide, side * .4, 0, TAU); stroke(3, '#8a5a2a'); g.fillStyle = '#f3cd85'; g.fill(); }
+  else if (tool === 0) { line(19, 'rgba(8,50,64,.55)'); line(14, 'rgba(205,240,247,.5)'); if (tank) line(8, 'rgba(76,190,224,.85)'); g.beginPath(); g.moveTo(x - 7, y - 12); g.lineTo(x - 2, y + 6); g.lineTo(x + 2, y + 6); g.lineTo(x + 7, y - 12); g.closePath(); g.fillStyle = '#d6f3f8'; g.fill(); stroke(1.5, '#2b7f95'); }
+  else if (tool === 4) { line(7, '#6f9aa0'); line(4.5, '#e8f6f4'); g.beginPath(); g.ellipse(x, y - 7, 8 * wide, 14 * wide, 0, 0, TAU); g.fillStyle = mix('#fffdf8', '#a9dcec', wet); g.fill(); stroke(2.4, '#a9b9b8'); }
+  else { line(17, '#1c5a60', 0, -14); line(12, '#3fbdb6', 0, -14); line(3, '#a9f0e6', -3, -14); const w = 19 * wide, h = 15 * wide; g.beginPath(); g.moveTo(x - 7, y - h - 6); g.quadraticCurveTo(x - 9, y - 8, x - w, y + 4); g.quadraticCurveTo(x, y + 11, x + w, y + 4); g.quadraticCurveTo(x + 9, y - 8, x + 7, y - h - 6); g.closePath(); stroke(4, '#1c5a60'); g.fillStyle = '#ff9468'; g.fill(); }
+};
+const gauge = (x        , y        , r        , left        , c        ) => { g.beginPath(); g.arc(x, y, r, 0, TAU); stroke(6, 'rgba(48,26,34,.75)'); g.beginPath(); g.arc(x, y, r, -TAU / 4, -TAU / 4 + TAU * clamp(left, .04, 1)); stroke(3.4, c); }; // 耳のライト: 残っているほど長い輪
+                                                                                                              // 道具の先。tx, ty: 指のある所
+const nib = ()      => ({ x: 250, y: 200, tx: 250, ty: 200, lx: 250, ly: 200, on: false, dt: 0 });
+const bare = (told      )          => ({ node: [], link: [], stick: [], humps: [], tornN: 0, lit: 0, told });
+
+// つながったもの: すき間から、塊が糸でつながって次々に出てくる。急ぐと切れて、続きが奥に残る
+const CHAIN = {
+  k: 24, damp: 1.1, push: 30, heavy: 500,          // 糸の硬さ、ゆれの収まり、力の効き、重さ
+  grip: 70, gripMax: 1150, reach: 46, cup: .8, slip: 1.1, // つまむ力、その上限、つまめる距離、吸引の強さ（ピンセットを1とする）、吸引が張ったまま滑るまでの秒数
+  slide: 90, squeeze: 11, glue: 850, thick: 1.6,   // すき間を通る重さ、太いほど重くなる割合、貼りついた所の重さ、速く引くほど重くなる割合
+  strong: 520, tear: 1.1, tearBase: .6, mend: .6,   // 糸の強さ、切れるまでの早さ、無理をしたときの最低の早さ、ゆるめて戻る早さ
+  rock: 300, rub: 1.25, soak: .2, lube: .5, dryOff: .045, // ゆすってほぐれる長さ（px）、耳かきでほぐれる速さ、1滴でほぐれる量、すべりやすさ、乾く速さ
+  yield: .05, pop: 330, fast: 900,                 // 引き続けるだけでも、少しずつはがれる速さ（詰まらないように）、ぽこっと出た勢い、耳かきが痛い速さ
+};
+const chain = (() => {
+  const T = CHAIN, MOUTH = 236, GATE = 496, CX = 205, DEEP = 700; let S = 1, OX = 0; // 穴の口、すき間の深さ、まん中
+
+                                                                                                             // hurt: 切れるまで（0〜1）、near: 切れかけた
+
+  let K       = { beads: [], links: [], next: 0, prog: 0, gone: 0, lube: 0, cuts: 0, soaked: 0 }, held = -1, over = true, deep = false, onDone = () => {}, told       = {}, P      ; // next: すき間を通っているもの、prog: 通った割合、gone: もう離れたつぶの数
+  let tip = nib(), bits         = [], drops                                         = [], rings                                    = [], sore = 0, clench = 0, clenchT = 9, pain = 0, shake = 0, slideV = 0, tense = 0, wasT = 0, wasX = 0, bulge = 0, rubV = 0, rubD = 0, gulp = 0, slipT = 0, acc = 0, streak = 0, sinceT = 9; // streak: 間をあけずに続けて出た数
+  const once = (k        , s        , t         ) => { if (!told[k]) { told[k] = 1; say(s, t); } }, crumb = (x        , y        , n        , pow        ) => grits(bits, x, y, n, pow);
+  const make = (p      )       => {
+    const r = rnd((p.seed  * 48271 + 11) % 2147483647 || 1), n = p.chain , small = n < 17, beads         = [], links           = []; let was = 0;
+    for (let i = 0; i < n; i++) { let q = r() < .3 && was < 21 && i > 1 ? 23 + r() * 8 : 9 + r() * r() * 13; if (i === 0) q = 12; if (i === n - 2) q = 10 + r() * 3; if (i === n - 1) q = small ? 27 + r() * 5 : 38 + r() * 7; was = q; beads.push({ i, r: q, x: CX, y: 0, vx: 0, vy: 0, fx: 0, fy: 0, a: r() * TAU, glue: i > 1 && i < n - 1 && r() < (small ? .22 : .34) ? .7 + r() * .3 : i === n - 1 ? 1 : 0, tone: r(), free: false, pts: Array.from({ length: 10 }, () => .76 + r() * .4), long: 1 + r() * .32 }); } // 大きさはばらばら。いちばん奥に、大きいのがいる
+    for (let i = 0; i < n - 1; i++) { const thin = r() < .3 && i < n - 2; links.push({ l: beads[i].r + beads[i + 1].r + 12 + r() * 10, th: i === n - 2 ? 1.35 : thin ? .72 + r() * .12 : .95 + r() * .25, t: 0, s: 0, hurt: 0, cut: false }); }
+    return { beads, links, next: 0, prog: .74, gone: 0, lube: 0, cuts: 0, soaked: 0 };
+  };
+  const wide = (y        ) => y > GATE - 1 ? lerp(13, 66, smooth(GATE + 6, GATE + 62, y)) + bulge * Math.exp(-(((y - GATE) / 20) ** 2)) : lerp(13, lerp(60, 74, smooth(330, 246, y)), smooth(GATE - 4, GATE - 74, y)) + bulge * Math.exp(-(((y - GATE) / 20) ** 2)); // 穴の太さ。GATE がすき間
+  const gateY = (b      ) => GATE + (b.r + 7) * (1 - 2 * K.prog);
+  // 動き
+  const breakAt = (i        ) => { // 糸が切れる。上は取れて、下は奥に残る
+    const l = K.links[i], a = K.beads[i], b = K.beads[i + 1]; l.cut = true; K.cuts++; tornAll++; hold = .05; shake = 9; snd.twang(); buzz([12, 24, 12]); crumb((a.x + b.x) / 2, (a.y + b.y) / 2, 10, 170); if (a.free) a.vy -= 160; if (b.free) b.vy += 260; else K.prog = .3;
+    say(K.next >= K.beads.length ? '切れた。残りをつまむ' : '切れた。続きが奥に残っている', 3); take();
+  };
+  const take = () => { // 続きとつながっていないものは、手を離すとティッシュへ飛ぶ
+    const { beads, links } = K; while (K.gone < beads.length) { let z = K.gone; while (z < beads.length - 1 && !links[z].cut) z++; if (z >= K.next || held >= K.gone && held <= z) return; const ns = beads.slice(K.gone, z + 1), ls = links.slice(K.gone, z); let len = ns[0].r + ns.at(-1) .r, area = 0; for (const l of ls) { len += l.l; area += l.l * 5; } for (const b of ns) area += Math.PI * b.r * b.r;
+      const whole = K.gone === 0 && z === beads.length - 1, w = Math.min(len, 470), rows = Math.ceil(len / 440); toTray({ kind: 'big', ns: [], sub: { kind: 'chain', ns, ls }, len: w, r: rows * 23 + 8, sag: 0, area, mm: Math.round(len * MM), whole, grade: whole ? P.size ?? 0 : 0, type: P.kind }, OX + ns[0].x * S, ns[0].y * S); K.gone = z + 1; }
+    if (!over) { over = true; onDone(); }
+  };
+  const step = (dt        ) => {
+    const { beads, links } = K, end = beads.length; tense = 0;
+    for (let i = K.gone; i < Math.min(K.next, end); i++) { const b = beads[i]; b.fx = b.fy = 0; }
+    const cap = T.gripMax * (tool === 2 ? T.cup : 1) * Math.sqrt(gearOf(tool === 2 ? 'cupCapWet' : 'tongs')); if (held >= 0) { const b = beads[held]; if (b.free) { let fx = T.grip * (tip.tx - b.x), fy = T.grip * (tip.ty - b.y); const m = Math.hypot(fx, fy); if (m > cap) { fx *= cap / m; fy *= cap / m; } b.fx += fx - 3.4 * b.vx; b.fy += fy - 3.4 * b.vy; } }
+    let pull = 0; const tough = gearOf('snapT');
+    for (let i = K.gone; i < Math.min(K.next, end - 1); i++) { const l = links[i], a = beads[i], b = beads[i + 1]; if (l.cut) continue; const bx = b.free ? b.x : CX, by = b.free ? b.y : gateY(b), dx = bx - a.x, dy = by - a.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, soft = 1 - .25 * K.lube, vr = ((b.free ? b.vx : 0) - a.vx) * ux + ((b.free ? b.vy : -slideV) - a.vy) * uy, f = d > l.l ? Math.max(0, T.k * soft * (d - l.l) + T.damp * vr) : 0; l.t = lerp(l.t, f, .2);
+      a.fx += ux * f; a.fy += uy * f; if (b.free) { b.fx -= ux * f; b.fy -= uy * f; } else pull = f;
+      const s = l.t / (T.strong * l.th); l.s = s; tense = Math.max(tense, s); if (s > 1) { l.hurt += dt * (T.tearBase + (s - 1) * T.tear) / tough; if (l.hurt >= 1) { breakAt(i); return; } } else if (s < .96) l.hurt = Math.max(0, l.hurt - dt * T.mend); if (l.hurt > .4) l.near = true; else if (l.near && l.hurt < .12) { l.near = false; snd.saved(); buzz(6); rings.push({ x: (a.x + bx) / 2, y: (a.y + by) / 2, r: 30, t: 0 }); once('saved', 'もちなおした', 2); } }
+    // すき間を通る。太いほど重く、まん中を越えると、ひとりでに抜ける
+    if (K.next < end) { const b = beads[K.next], q = b.r + 7, own = held === K.next; if (own) { pull = Math.max(pull, clamp(T.grip * .5 * (gateY(b) - tip.ty), 0, cap)); tense = Math.max(tense, pull / 1300); }
+      const slick = 1 - T.lube * K.lube, tight = Math.max(0, b.r - 10) * T.squeeze * slick * (1 + clench * .8), R = K.prog < .54 ? T.slide * slick + tight * smooth(-.1, .5, K.prog) + b.glue * T.glue : 26 * slick, v = Math.max(0, pull - R) / T.thick + (K.prog >= .54 && K.prog < 1 ? 70 + b.r * 3 : 0); slideV += (Math.min(v, 800) - slideV) * Math.min(1, dt * 40); K.prog += slideV * dt / (q * 2);
+      if (b.glue > 0 && pull > 120) { b.glue = Math.max(0, b.glue - dt * T.yield * pull / 300); if (pull > T.slide + b.glue * 160) once('glue', '貼りついて重い。左右に小さくゆするか、液や耳かきでほぐす', 4.5); }
+      bulge += (Math.max(0, b.r * .92 - 13) * Math.sin(clamp(K.prog, 0, 1) * Math.PI) - bulge) * Math.min(1, dt * 30);
+      if (K.prog >= 1) { b.free = true; b.fx = b.fy = 0; b.x = CX; b.y = GATE - q; b.vx = (Math.random() - .5) * 60; b.vy = -T.pop * (held >= 0 ? 1 : .3) * lerp(.55, 1.2, b.r / 44); gulp = 1; streak = sinceT < 1 ? streak + 1 : 0; sinceT = 0; const boss = K.next === end - 1; rings.push({ x: CX, y: GATE, r: b.r * 2 + 20, t: 0 }); if (boss) { hold = .07; slow = calm ? 0 : .3; snd.goso(); shake = 16; buzz([30, 20, 60]); crumb(CX, GATE - 20, 30, 330); say(K.cuts ? 'ごそっと出た' : 'ごそっと、1本のまま出た', 4); } else { snd.poko(b.r, K.lube, streak); if (b.r > 24) hold = .03; if (b.r > 19) { shake = 5; crumb(CX, GATE - 10, 8, 170); } buzz(b.r > 19 ? 18 : 7); }
+        K.next++; K.prog = K.next < end && links[K.next - 1].cut ? .3 : 0; slideV *= .25; if (K.next === 3) once('regrip', 'いったん離して、下をつまみ直すと、しっかり引ける', 4); } } else { slideV = 0; bulge *= Math.exp(-dt * 12); }
+    for (let i = K.gone; i < Math.min(K.next, end); i++) { const b = beads[i], m = .3 + b.r * b.r / 900, out = b.y < MOUTH - 6; if (!out) b.fy += T.heavy * m / T.push; b.vx += b.fx * T.push / m * dt; b.vy += b.fy * T.push / m * dt; const k = Math.exp(-dt * (i === held ? 9 : out ? 14 : 5)); b.vx *= k; b.vy *= k; const sp = Math.hypot(b.vx, b.vy); if (sp > 1500) { b.vx *= 1500 / sp; b.vy *= 1500 / sp; } b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.vx * dt * .02;
+      if (b.y > MOUTH) { const w = Math.max(4, wide(Math.min(b.y, GATE - 2)) - b.r * .82), o = b.x - CX; if (Math.abs(o) > w) { b.x = CX + Math.sign(o) * w; b.vx *= -.2; b.vy *= 1 - dt * 2; } const fl = GATE - b.r * .95 - 5; if (b.y > fl) { b.y = fl; b.vy = Math.min(0, b.vy) * .5; } } else { const o = deep ? 96 : 159; b.x = clamp(b.x, CX - o + b.r, CX + o - b.r); if (b.y < 34 + b.r) { b.y = 34 + b.r; b.vy = Math.max(0, b.vy); } }
+      for (let j = i + 1; j < Math.min(K.next, end); j++) { if (i === held || j === held) continue; const c = beads[j], dx = c.x - b.x, dy = c.y - b.y, R = (b.r + c.r) * .86; if (Math.abs(dx) > R || Math.abs(dy) > R) continue; const d = Math.hypot(dx, dy) || 1; if (d < R) { const p = Math.min(.35, (R - d) * .12); b.x -= dx / d * p; b.y -= dy / d * p; c.x += dx / d * p; c.y += dy / d * p; } } }
+  };
+  const loosened = () => { snd.loose(); buzz(12); crumb(CX + (Math.random() < .5 ? -12 : 12), GATE - 4, 6, 90); rings.push({ x: CX, y: GATE, r: 34, t: 0 }); once('loose', 'はがれた。つぶが動く', 2.6); };
+  const ease = (b                  , by        ) => { if (!b || b.glue <= 0) return; b.glue = Math.max(0, b.glue - by); if (b.glue === 0) loosened(); };
+  const tend = (dt        ) => { // 60Hz で足りるもの
+    const { beads, links } = K, b                   = beads[K.next], grips = tool === 2 || tool === 3; if (tip.on && grips && held < 0) { let near = tool === 2 ? T.reach + 14 : T.reach, at = -1; for (let i = K.gone; i < beads.length && i <= K.next; i++) { const q = beads[i]; if (!q.free && (i !== K.next || K.prog < .15)) continue; const d = Math.hypot(q.x - tip.x, (q.free ? q.y : Math.min(gateY(q), GATE - 12)) - tip.y) - q.r * .6; if (d < near) { near = d; at = i; } } if (at >= 0) { held = at; slipT = 0; snd.grip(); buzz(8); wasX = tip.tx; } }
+    if (held >= 0) { const dx = Math.abs(tip.tx - wasX); wasX = tip.tx; if (b?.glue > 0 && wasT > .12 && dx < 40) { if (dx > 1 && Math.random() < .3) snd.whiten(.1); ease(b, dx / T.rock); } } wasT = tense;
+    if (held >= 0 && tool === 2 && tense > .85) { slipT += dt; if (slipT > T.slip * gearOf('cupSlip')) { held = -1; tip.on = false; slipT = 0; snd.slip(); say('滑った。ゆるめながら引く', 2.6); take(); } } else slipT = Math.max(0, slipT - dt);
+    for (let i = K.gone; i < Math.min(K.next, beads.length - 1); i++) { const l = links[i]; if (!l.cut && l.s > .72 && Math.random() < dt * lerp(5, 26, clamp(l.s - .7 + l.hurt, 0, 1))) { snd.whiten(clamp(l.hurt * .8 + (l.s - .7) * .6, 0, 1)); if (l.hurt > .3) { buzz(5); shake = Math.max(shake, l.hurt * 3); } } if (l.hurt > .35) once('strain', '糸が白く伸びている。ゆるめれば戻る', 3); }
+    // 耳かき。すき間のふちをこする
+    const v = Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt, fast = T.fast * gearOf('painFrom'); tip.lx = tip.tx; tip.ly = tip.ty; rubV += ((tip.on ? Math.min(v, 2200) : 0) - rubV) * Math.min(1, dt * 10); pain = Math.max(0, pain - dt * .7); clench = Math.max(0, clench - dt * .7); clenchT += dt; sinceT += dt; sore = Math.max(0, sore - dt * (tool === 4 && tip.on ? .65 : .2)); const at = tip.on && Math.abs(tip.y - GATE) < 58;
+    if (tool === 1 && at) { rubD += rubV * dt; const good = smooth(20, 80, rubV) * (1 - smooth(fast * .7, fast * 1.2, rubV) * .8); ease(b, dt * T.rub * good * Math.sqrt(gearOf('scrapeStrong'))); if (rubD > 20) { rubD = 0; snd.kari(.8 + Math.random() * .4 + (b ? 1 - b.glue : 0) * .2); crumb(tip.x, tip.y, 1, 60); } if (rubV > fast) pain += dt * 2 * gearOf('pain'); if (pain > 1) { pain = 0; clench = 1; clenchT = 0; sore = 1; winces++; shake = 12; snd.flinch(); buzz([30, 20, 30]); say('ビクッとした。やさしくこする', 2.4); } }
+    if (tool === 4 && at) { if (K.soaked <= 0 && ((b?.glue ?? 0) > 0 || K.lube < .5)) { if (tank > 0) { tank--; K.soaked = 1; snd.drop(); } else dry(); } const by = Math.min(K.soaked, dt * 1.3); if (by > 0) { K.soaked -= by; K.lube = Math.min(1, K.lube + by * T.soak * 2.5); if (b?.glue > 0) ease(b, by); } }
+    if (tool === 0 && tip.on) { tip.dt -= dt; if (tip.dt <= 0) { tip.dt = .24; if (tank > 0) { tank--; drops.push({ x: tip.x, y: tip.y + 8, vy: 40 }); snd.drop(); } else if (hintT <= 0) say('液を使い切った。ゆするか、耳かきでほぐす', 2.6); } }
+    for (const d of drops) { d.vy += 1100 * dt; d.y += d.vy * dt; if (d.y > MOUTH) d.x = lerp(d.x, CX + clamp(d.x - CX, -(wide(d.y) - 5), wide(d.y) - 5), .5); if (d.y > GATE - 8) { d.dead = 1; if (Math.abs(d.x - CX) < 40) { K.lube = Math.min(1, K.lube + T.soak * gearOf('gooMelt')); snd.fizz(); ease(b, .45); for (let i = 0; i < 3; i++) bits.push({ x: d.x, y: GATE - 6, vx: (Math.random() - .5) * 120, vy: -60 - Math.random() * 80, r: 2, a: 0, t: 4.3, c: '#a9ecff' }); once('lube', '液がしみて、すべりがよくなった', 2.6); } } } drops = drops.filter(d => !d.dead); K.lube = Math.max(0, K.lube - dt * T.dryOff);
+    // 道具の先
+    let tx = tip.tx, ty = tip.ty; if (held >= 0) { const q = beads[held]; tip.x = q.free ? q.x : CX; tip.y = q.free ? q.y : gateY(q) - q.r * .5; } else { ty = Math.min(ty, GATE - (tool === 1 ? 2 : 14)); if (ty > MOUTH) tx = CX + clamp(tx - CX, -wide(ty) + 6, wide(ty) - 6); tip.x += (tx - tip.x) * Math.min(1, dt * 34); tip.y += (ty - tip.y) * Math.min(1, dt * 34); }
+    snd.loop('slide', clamp(slideV / 170, 0, 1) * .6 * (.55 + .45 * Math.abs(Math.sin(clock * (17 + slideV * .05)))), lerp(620, 260, clamp((b?.r ?? 10) / 40, 0, 1)) + slideV * 1.5); snd.loop('scrape', 0); snd.loop('suck', tool === 2 && tip.on ? .16 : 0, 380 + tense * 500);
+    for (const q of bits) { q.t += dt; q.vy += 620 * dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.y > MOUTH && q.y < GATE) { const w = wide(q.y) - 3; if (Math.abs(q.x - CX) > w) { q.x = CX + Math.sign(q.x - CX) * w; q.vx *= -.3; } } if (q.y > GATE - 8) { q.y = GATE - 8; q.vy *= -.2; q.vx *= .7; } } bits = bits.filter(q => q.t < 5); for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < .45);
+    shake *= Math.exp(-dt * 9); gulp *= Math.exp(-dt * 6); take();
+  };
+  // 絵
+  const cave = ()       => { const L       = [], R       = []; for (let y = deep ? -700 : MOUTH - 26; y <= DEEP; y += y < 200 ? 30 : Math.abs(y - GATE) < 50 ? 5 : 12) { const w = deep ? lerp(98, wide(y), smooth(150, 300, y)) : wide(y) + (y < MOUTH ? (MOUTH - y) * 1.9 : 0); L.push({ x: CX - w, y }); R.unshift({ x: CX + w, y }); } return [...L, ...R]; };
+  const drawEar = (F       ) => {
+    g.lineCap = g.lineJoin = 'round'; const pts = cave(), land = () => { g.beginPath(); if (deep) { g.rect(-1600, -2600, 3600, 4400); return; } g.moveTo(-1400, 300); g.bezierCurveTo(-300, 250, 0, 236, 60, 210); g.quadraticCurveTo(100, 200, 118, 226); g.lineTo(CX, 300); g.lineTo(292, 226); g.quadraticCurveTo(312, 198, 350, 210); g.bezierCurveTo(420, 236, 700, 250, 1800, 300); g.lineTo(1800, 1500); g.lineTo(-1400, 1500); g.closePath(); };
+    if (!deep) { g.fillStyle = F.hair; g.fillRect(-1600, -2600, 3600, 3200); for (let i = -12; i < 16; i++) { const x = -300 + i * 92; g.beginPath(); g.moveTo(x + 240, -300); g.bezierCurveTo(x + 120, -60, x, 120, x - 90, 420); stroke(30, 'rgba(255,226,206,.07)'); }
+      const shell = (d        , c        ) => { g.beginPath(); g.moveTo(d, 330); g.bezierCurveTo(-24 + d, 210, -20 + d, 60 + d, 96 + d * .5, 22 + d); g.bezierCurveTo(210, -8 + d, 420 - d, 10 + d, 408 - d, 200); g.lineTo(408 - d, 330); g.closePath(); g.fillStyle = c; g.fill(); }; shell(-5, F.edge); shell(0, F.rim); shell(22, F.ear);
+      const q = g.createRadialGradient(CX, 200, 10, CX, 170, 170); q.addColorStop(0, F.bowl[0]); q.addColorStop(.6, F.bowl[1]); q.addColorStop(1, F.bowl[2]); g.beginPath(); g.moveTo(44, 330); g.bezierCurveTo(24, 150, 96, 46, 210, 44); g.bezierCurveTo(330, 44, 382, 140, 366, 330); g.closePath(); g.fillStyle = q; g.fill(); }
+    g.save(); land(); const face = g.createLinearGradient(0, 200, 0, 700); face.addColorStop(0, F.face[0]); face.addColorStop(1, F.face[1]); g.fillStyle = face; g.fill(); g.clip(); land(); stroke(20, F.rim); poly(pts); stroke(96, F.line); poly(pts); stroke(24, mix(F.lining, '#ff8f88', clamp(sore * .7 + pain * .4, 0, 1))); g.restore();
+    const hole = g.createLinearGradient(0, deep ? -300 : 214, 0, DEEP); hole.addColorStop(0, `rgba(${F.hole[0]},${deep ? 1 : 0})`); hole.addColorStop(.1, `rgba(${F.hole[0]},${deep ? 1 : .75})`); hole.addColorStop(.35, F.hole[1]); hole.addColorStop(.62, F.hole[2]); hole.addColorStop(1, F.hole[3]); poly(pts); g.fillStyle = hole; g.fill(); return pts;
+  };
+  const drawBead = (b      , x        , y        , lube        , sq = 0, dark = 0) => { // sq: すき間でつぶれている割合
+    const r = b.r, c = (h        , w        ) => dark ? mix(h, '#4b343b', dark) : mix(h, w, lube * .5); g.save(); g.translate(x, y); g.scale(1 - sq * .38, 1 + sq * .3); g.rotate(b.a * (1 - sq)); loopPath(b.pts.map((q, i) => { const a = i / b.pts.length * TAU; return { x: Math.cos(a) * r * q * b.long, y: Math.sin(a) * r * q / b.long }; }));
+    const base = b.tone < .4 ? ['#e3b25e', '#f6d592', '#c48f40', '#a9702f'] : b.tone < .75 ? ['#d99a42', '#eec06c', '#b87b35', '#9c6428'] : ['#ecca7c', '#fbe6b0', '#d0a654', '#b3843c']; stroke(4.5, c(base[3], '#8f561f')); g.fillStyle = c(base[0], '#d58c30'); g.fill(); g.clip(); g.rotate(-b.a * (1 - sq)); g.save(); g.globalAlpha *= .55; g.beginPath(); g.arc(-r * .15, r * 1.02, r * .95, 0, TAU); g.fillStyle = c(base[2], '#a8651f'); g.fill(); g.restore(); g.beginPath(); g.ellipse(-r * .3, -r * .42, r * .36, r * .19, -.4, 0, TAU); g.fillStyle = c(base[1], '#ffe2a0'); g.fill(); g.restore();
+  };
+  const drawThread = (x0        , y0        , r0        , x1        , y1        , r1        , l                                                    , lube        , dark = 0) => { // つぶとつぶの間の糸。伸びると細く白くなる
+    const d = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / d, ny = (x1 - x0) / d, st = clamp(d / l.l, .6, 2.4), s = clamp(l.s, 0, 1.4), mid = Math.max(1.3, 9.5 * l.th / st ** 2 * (1 - l.hurt * .55)), a = Math.min(r0 * .62, 12), b = Math.min(r1 * .62, 12), mx = (x0 + x1) / 2 + (st < 1 ? nx * (1 - st) * 26 : 0), my = (y0 + y1) / 2 + (st < 1 ? ny * (1 - st) * 26 : 0) + (l.hurt > .2 && !calm ? Math.sin(clock * 60) * l.hurt : 0), c = dark ? mix('#d99a42', '#4b343b', dark) : mix(mix('#d08f38', '#e8b765', lube), '#fffaf0', smooth(.55, 1.1, s) * .55 + Math.min(1, l.hurt) * .45);
+    g.beginPath(); g.moveTo(x0 + nx * a, y0 + ny * a); g.quadraticCurveTo(mx + nx * mid, my + ny * mid, x1 + nx * b, y1 + ny * b); g.lineTo(x1 - nx * b, y1 - ny * b); g.quadraticCurveTo(mx - nx * mid, my - ny * mid, x0 - nx * a, y0 - ny * a); g.closePath(); g.lineJoin = 'round'; stroke(3.4, dark ? mix('#9c6428', '#4b343b', dark) : mix('#9c6428', '#d9a860', smooth(.6, 1.2, s))); g.fillStyle = c; g.fill();
+  };
+  let seen                      = null; // 耳のライト: 奥のつぶ、貼りついている所、切れやすい糸
+  const drawBeads = () => {
+    const { beads, links, next, prog, gone, lube } = K, end = beads.length, pos = (i        ) => { const b = beads[i]; if (b.free) return [b.x, b.y]; let y = gateY(beads[next]), x = CX; for (let k = next; k < i; k++) { y += links[k].l * .82; x = CX + Math.sin((k + 1) * 1.9) * 15 * smooth(GATE + 20, GATE + 90, y); } return [x, y]; }, lamp = carry('light'), top = Math.min(end, next + (lamp ? 9 : 5)), dk = (i        ) => i > next ? clamp(.42 + (pos(i)[1] - GATE) / 230, 0, .93) * (lamp ? .3 : 1) : 0, line = (i        , d = 0) => { if (links[i].cut) return; const a = pos(i), b = pos(i + 1); drawThread(a[0], a[1], beads[i].r, b[0], b[1], beads[i + 1].r, links[i], lube, d); }, bead = (i        , sq = 0, d = 0) => { const p = pos(i); drawBead(beads[i], p[0], p[1], lube, sq, d); };
+    for (let i = top - 1; i > next; i--) line(i - 1, dk(i)); for (let i = top - 1; i > next; i--) bead(i, 0, dk(i));
+    for (let i = gone; i < Math.min(next, end - 1); i++) line(i); if (next < end) { const b = beads[next], sq = smooth(13, 30, b.r) * Math.sin(clamp(prog, 0, 1) * Math.PI); if (b.glue > 0) for (const s of [-1, 1]) { g.save(); g.beginPath(); g.moveTo(CX + s * (wide(GATE) + 12), GATE - 10); g.quadraticCurveTo(CX + s * wide(GATE), GATE - 2, CX + s * b.r * .3, gateY(b) - b.r * .2); g.quadraticCurveTo(CX + s * wide(GATE), GATE + 8, CX + s * (wide(GATE) + 12), GATE + 14); g.closePath(); g.globalAlpha *= .35 + b.glue * .65; g.fillStyle = '#7a4a32'; g.fill(); g.restore(); } bead(next, sq, clamp((.35 - prog) * 1.2, 0, .5)); }
+    for (let i = gone; i < Math.min(next, end); i++) bead(i);
+    if (lamp) seen = () => { for (let i = next; i < top; i++) if (beads[i].glue > 0) { const [x, y] = pos(i); gauge(x, y, beads[i].r + 9, beads[i].glue, '#ff9d3c'); } for (let i = Math.max(gone, next - 1); i < top - 1; i++) if (!links[i].cut && links[i].th < .9) { const a = pos(i), b = pos(i + 1), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; g.beginPath(); for (let q = 0; q <= 6; q++) g.lineTo(x + 13 * (q / 3 - 1), y + (q % 2 ? 4 : -4)); stroke(6, 'rgba(92,20,28,.6)'); stroke(2.8, '#ff7a6b'); } once('see', '透けて見える。輪は貼りついている所、ひびは細い糸', 4); }; else seen = null;
+  };
+  const draw = (quiet = false) => { const q = calm ? 0 : shake, F = flesh(); g.save(); g.translate(OX + (Math.random() - .5) * q, (Math.random() - .5) * q); g.scale(S, S); const pts = drawEar(F); reel.mark(BODY); drawBeads();
+    g.save(); poly(pts); g.clip(); const y = GATE + 4, d = g.createLinearGradient(0, y, 0, y + 190); d.addColorStop(0, 'rgba(48,32,38,0)'); d.addColorStop(.3, `rgba(48,32,38,${seen ? .1 : .34})`); d.addColorStop(1, `rgba(48,32,38,${seen ? .3 : .9})`); g.fillStyle = d; g.fillRect(-100, y, 700, 240); g.restore(); seen?.(); // 奥は暗い
+    for (const s of [-1, 1]) { const w = wide(GATE), k = 1 + gulp * .1; g.beginPath(); g.ellipse(CX + s * (w + 11 * k), GATE, 13 * k, 19 * k, s * .25, 0, TAU); g.fillStyle = mix(F.lip, '#ff8f88', clamp(sore * .7 + clench * .3, 0, 1)); g.fill(); g.beginPath(); g.ellipse(CX + s * (w + 9), GATE - 6, 5, 8, s * .3, 0, TAU); g.fillStyle = `rgba(255,238,224,${.5 + K.lube * .45})`; g.fill(); } // すき間のふち。手前に重ねて、奥から出てくるように見せる
+    if (!quiet) { reel.mark(TOP); drawGrits(bits, drops, rings); if (!told.held && held < 0 && K.next <= 1 && tool > 1 && !calm) { const t = clock * .8 % 1; g.beginPath(); g.arc(CX, GATE - 14, 10 + t * 26, 0, TAU); stroke(4 * (1 - t), `rgba(255,248,220,${1 - t})`); }
+      const { x, y } = tip, inn = y > MOUTH, P = inn ? [[x, y], [lerp(x, CX, .5), lerp(y, MOUTH, .6)], [CX + 18, MOUTH - 20], [CX + 80, -240]] : [[x, y], [x + 14, y - 60], [x + 34, y - 140], [x + 90, y - 460]]; if (!over) drawGrip(P, 1, held >= 0 ? 4 + K.beads[held].r * .45 : 8, x < CX ? -1 : 1, clamp(K.soaked, 0, 1)); wince(clenchT, 100, 200); } g.restore(); };
+  return { kind: 'chain', T, open(i     , done            ) { P = PLUGS[i.plug]; deep = i.plug > 0; onDone = done; i.sec ??= bare({}); K = (i.sec.sub ??= make(P))        ; told = i.sec.told; held = -1; over = false; tip = nib(); bits = []; drops = []; rings = []; sore = clench = pain = shake = slideV = tense = wasT = bulge = rubV = rubD = gulp = slipT = 0; clenchT = 9; if (!told.start) { told.start = 1; say('すき間から出ている端をつまんで、ゆっくり引く', 6); } this.fit(); },
+    run(dt        ) { acc += dt; while (acc >= 1 / 300) { acc -= 1 / 300; if (!over) step(1 / 300); } if (!over) tend(dt); else snd.loop('slide', 0); }, draw,
+    aim(x        , y        ) { tip.tx = (x - OX) / S; tip.ty = y / S; }, press() { tip.x = tip.lx = tip.tx; tip.ly = tip.ty; tip.y = Math.min(tip.ty, GATE - 12); tip.dt = 0; tip.on = true; }, lift() { if (held >= 0) { held = -1; told.held = 1; } tip.on = false; },
+    fit() { S = Math.min(W / 390, (H - 112 * U) / 636); OX = W / 2 - 200 * S; }, anchor: () => ({ x: OX + CX * S, y: (GATE - 40) * S, r: 62 * S }), keep() { held = -1; },
+    state(i     ) { const k = i.sec .sub        , n = k.beads.length, left = 1 - k.next / n; return { hp: [left, left], top: PLUGS[i.plug].top, len: k.gone >= n ? 0 : 200 }; },
+    laid(i       ) { const { ns, ls } = i.sub                                           , w = i.len, pos             = []; let u = 0, row = 0, dir = 1; ns.forEach((b, k) => { const st = k ? ls[k - 1].l : b.r; if (u + st + b.r > w && k) { row++; dir = -dir; u = b.r; } else u += st; pos.push([dir > 0 ? u - w / 2 : w / 2 - u, row * 46 + (k % 2 ? 5 : -5)]); }); const oy = -row * 23; pos.forEach((p, k) => { if (k) drawThread(pos[k - 1][0], pos[k - 1][1] + oy, ns[k - 1].r, p[0], p[1] + oy, ns[k].r, { ...ls[k - 1], l: Math.max(ls[k - 1].l, Math.hypot(p[0] - pos[k - 1][0], p[1] - pos[k - 1][1])), s: 0, hurt: 0 }, 0); }); pos.forEach((p, k) => drawBead(ns[k], p[0], p[1] + oy, 0)); }, // 取れたもの。長いので折り返して置く
+    get S() { return S; }, get OX() { return OX; }, get beads() { return K.beads; }, get links() { return K.links; }, get next() { return K.next; }, get prog() { return K.prog; }, get gone() { return K.gone; }, get cuts() { return K.cuts; }, get held() { return held; }, get tense() { return tense; }, get tip() { return tip; }, get over() { return over; }, get pain() { return pain; }, GATE, CX };
+})();
+
+// 特大の1つ: ゾウの耳。力だけでは抜けない。ゆれに合わせてゆすると、くっつきが1つずつはがれ、ぜんぶはがれたら引き抜ける
+const GIANT = {
+  sway: .8, stuck: 26, loose: 11, ring: .085,       // 横に押す力、ゆれの硬さ（くっついているとき、はがれたとき）、ゆれの収まり
+  give: 9, rip: .17, yield: .3, wear: .14, hang: 90, notch: 24, // くっつきが裂け始める伸び、裂ける速さ、引き続けるだけで弱る速さ、ゆすり続けるだけで弱る速さ、持ち上げに逆らう力、1段はがれるごとに持ち上がる高さ
+  pull: 900, cup: .92, rubWall: 130, squeeze: 640, drag: 4.2, pop: 620, // 上へ引く力、吸引の強さ（ピンセットを1とする）、壁とのこすれ、口をこえるときのきつさ、重さの抵抗、抜けた勢い
+  tire: .62, arm: 190, scrape: .75, melt: .3, soak: .12, fast: 900, // 無理に引いてもげる早さ、道具が届く深さ、耳かきではがれる速さ、1滴で弱る量、1滴ですべる量、耳かきが痛い速さ
+  cm: .085,                                         // 1pxのセンチ。ゾウの耳だけは、大きさの目もりがちがう
+};
+const giant = (() => {
+  const T = GIANT, MOUTH = 236, CX = 205, ROWS = 6; let S = 1, OX = 0;
+
+
+
+
+  let K       = null , B       = null , held            = null, over = true, deep = false, onDone = () => {}, told       = {}, P      ;
+  let tip = nib(), bits         = [], drops                                                       = [], rings                                    = [], sore = 0, clench = 0, clenchT = 9, pain = 0, shake = 0, strain = 0, rubV = 0, rubD = 0, outT = 0, flap = 0, rumble = 0, acc = 0, wasV = 0, risky = false;
+  const once = (k        , s        , t         ) => { if (!told[k]) { told[k] = 1; say(s, t); } }, crumb = (x        , y        , n        , pow        ) => { grits(bits, x, y, n, pow); };
+  const make = (p      )       => {
+    const r = rnd((p.seed  * 48271 + 11) % 2147483647 || 1), L = p.len , w = p.r / .75, k = r() * 6, out       = [], N = 26; for (const side of [1, -1]) for (let i = 0; i <= N; i++) { const v = side > 0 ? i / N : 1 - i / N, h = w * Math.sin(Math.PI * clamp(v ** .92, 0, 1)) ** .42 * (1 + .05 * Math.sin(v * 17 + k + side) + .035 * Math.sin(v * 31 + side * k)); if ((i === 0 || i === N) && side < 0) continue; out.push({ x: side * Math.max(6, h) + (r() - .5) * 5, y: (v - .5) * L + (r() - .5) * 5 }); }
+    const y = 296 + L / 2, B       = { L, w, out, x: 0, y, a: (r() - .5) * .02, vx: 0, vy: 0, va: 0, y0: y, hay: Array.from({ length: 7 }, () => ({ x: (r() - .5) * w * 1.5, y: (r() - .5) * L * .8, a: r() * TAU, l: 20 + r() * 26 })), spots: Array.from({ length: 26 }, () => ({ x: (r() - .5) * w * 1.7, y: (r() - .5) * L * .9, r: 2 + r() * 7, d: r() })), size: 1 };
+    const pts          = []; for (let i = 0; i < ROWS; i++) for (const side of [-1, 1]) if (i < 1 || r() > .12) pts.push({ side, ly: (-.38 + i * .148 + (r() - .5) * .05) * L, slack: i * T.notch, hp: 1, hard: r() < .28, e: 0, k: .7 + r() * .6, warn: 0 });
+    return { B, pts, lube: 0, bites: 0, soaked: 0 };
+  };
+  const belly = (v        ) => v <= 0 || v >= 1 ? 0 : B.w * Math.sin(Math.PI * v ** .92) ** .42, girth = (y        ) => belly((y - B.y) / B.L + .5), girthL = (ly        ) => belly(clamp(ly / B.L + .5, .001, .999)); // その高さでの、塊の太さの半分
+  const wide = (y        ) => { const near = clamp(1 - Math.abs(y - MOUTH) / 90, 0, 1), base = lerp(96, 128, smooth(MOUTH + 4, MOUTH + 100, y)); return near > 0 ? Math.max(base, lerp(base, girth(y) + 5, smooth(0, .5, near))) : base; }; // 穴の太さの半分。大きいのが通るとき、口が広がる
+  const at = (x        , y        )                   => { const c = Math.cos(B.a), s = Math.sin(B.a); return [CX + B.x + x * c - y * s, B.y + x * s + y * c]; }, local = (X        , Y        ) => { const c = Math.cos(B.a), s = Math.sin(B.a), x = X - CX - B.x, y = Y - B.y; return [x * c + y * s, -x * s + y * c]; };
+  const alive = () => K.pts.filter(p => p.hp > 0), edge = (p       ) => { const [x, y] = at(p.side * girthL(p.ly) * .93, p.ly); return { x, y, wx: CX + p.side * (wide(clamp(y, MOUTH + 60, 900)) + 4) }; };
+  // 動き
+  const free = (p       ) => { p.hp = 0; const e = edge(p); hold = p.hard ? .05 : .03; snd.rip2(p.hard); buzz(p.hard ? 28 : 16); shake = Math.max(shake, p.hard ? 11 : 7); crumb((e.x + e.wx) / 2, e.y, p.hard ? 16 : 9, 170); rings.push({ x: e.wx, y: e.y, r: 60, t: 0 }); B.va += p.side * -.12; if (!alive().length) { say('ぜんぶはがれた。体重をかけて、引き抜く', 4); snd.groan(1); shake = 14; slow = calm ? 0 : .3; } else once('first', 'ブチッと1か所はがれた', 2); };
+  const weaken = (by        ) => { for (const p of alive().sort((a, b) => a.ly - b.ly).slice(0, 2)) { p.hp -= by; if (p.hp <= 0) free(p); } };
+  const bite = () => { // 無理に引くと、つまんだ所だけもげる。吸引は、もげずに外れる
+    const [x, y] = at(held .x, held .y); strain = 0; tip.on = false; if (tool === 2) { held = null; snd.slip(); buzz(12); shake = 6; weaken(.4); say('外れた。もう一度吸いつけて、ゆする', 3); return; }
+    K.bites++; tornAll++; B.size = Math.max(.55, B.size - .06); for (const q of B.out) { const d = Math.hypot(q.x - held .x, q.y - held .y); if (d < 62) { const k = (1 - d / 62) * (K.bites > 4 ? 6 : 24), m = Math.hypot(q.x, q.y) || 1; q.x -= q.x / m * k; q.y -= q.y / m * k; } }
+    const r = 20 + Math.random() * 8; toTray({ kind: 'big', ns: [], sub: { kind: 'lump', r }, len: r * 2, r, sag: 0, area: Math.PI * r * r | 0, mm: Math.round(r * 2 * MM), whole: false, grade: 0, type: P.kind }, OX + x * S, y * S); snd.crack(); snd.tear(1); shake = 12; buzz([20, 20, 30]); crumb(x, y, 18, 220); held = null; weaken(.55); say('つまんだ所だけ、もげた。まだ壁にくっついている', 3.4);
+  };
+  const step = (dt        ) => {
+    const { pts, lube } = K, n = alive().length, frac = n / pts.length; let U = 0, ta = 0, hang = 0;
+    if (held) { const [x, y] = at(held.x, held.y); U = clamp((y - tip.ty) / 80, -.4, 1) * (tool === 2 ? T.cup : 1); const dx = clamp((tip.tx - x) / 75, -1, 1), arm = clamp(-held.y / (B.L / 2), .25, 1.1); ta = dx * T.sway * arm; }
+    // 左右のゆれ。くっつきが残っているほど、硬くて早い。ゆれに合わせて押すと、だんだん大きくなる
+    const w2 = lerp(T.loose, T.stuck, frac); B.va += (ta - w2 * B.a - (2 * T.ring * Math.sqrt(w2) + (held ? 0 : .5)) * B.va) * dt; B.a += B.va * dt; const lim = .2; if (Math.abs(B.a) > lim) { B.a = Math.sign(B.a) * lim; if (Math.abs(B.va) > .25) { snd.thud(); shake = Math.max(shake, 5); buzz(10); } B.va *= -.3; } if (held && n && B.va * wasV < 0 && Math.abs(B.a) > .035) { const k = clamp(Math.abs(B.a) / lim, 0, 1); snd.groan(k * .8); if (k > .55) { buzz(6); for (const p of pts) if (p.hp > 0 && p.warn > .6 && bits.length < 60) { const e = edge(p); crumb(e.wx - p.side * 12, e.y, 2, 70); } } } if (B.va) wasV = B.va; B.x += (B.a * 60 - B.x) * Math.min(1, dt * 8);
+    for (const p of pts) { if (p.hp <= 0) { p.e = p.warn = 0; continue; } const X = B.x - B.a * p.ly, sep = Math.max(0, -p.side * X), dy = Math.max(0, B.y0 - B.y - p.slack); hang += dy * T.hang * p.k; p.e = sep + dy * lerp(1.35, .2, frac); const past = p.e - T.give * (p.hard ? 1.35 : 1); p.warn = clamp(past / 8 + .6, 0, 1); if (past > 0) { p.hp -= dt * past * T.rip / (p.hard ? 1.7 : 1); } else if (held && U > .5) p.hp -= dt * T.yield / n; else if (held && Math.abs(ta) > .3) p.hp -= dt * T.wear / n; if (p.hp <= 0) free(p); }
+    const out = B.y0 - B.y, squeeze = T.squeeze * Math.exp(-(((B.y - MOUTH - 16) / (B.L * .3)) ** 2)) * (1 - .35 * lube) * (1 - Math.min(.45, Math.abs(B.va) * .5)), lift = Math.max(0, U) * T.pull;
+    let f = -lift + hang - Math.min(0, U) * 300; const resist = outT ? 0 : T.rubWall * (1 - .4 * lube) + (n ? 0 : squeeze); if (!held) f += out > 0 && n ? 60 : 0; // くっつきが残っているうちは、手を離すと少しずつ戻る
+    B.vy += f * dt; const fr = resist * dt; B.vy = Math.abs(B.vy) <= fr ? 0 : B.vy - Math.sign(B.vy) * fr; B.vy *= Math.exp(-dt * (outT ? 1 : T.drag)); B.y = Math.min(B.y0, B.y + B.vy * dt); if (B.y === B.y0) B.vy = Math.min(0, B.vy);
+    // 引きすぎると、つまんだ所がもげる
+    if (held && n && U > .7 && Math.abs(B.vy) < 26) { strain += dt * (U - .55) * lerp(.5, 1.25, frac) * T.tire / (gearOf('snapT') * (tool === 2 ? Math.sqrt(gearOf('cupSlip')) : gearOf('tongs'))); if (strain > .45) once('strain', tool === 2 ? '外れそう。ゆるめて、ゆする' : 'つまんだ所が、ちぎれそう。ゆるめて、ゆする', 3); if (strain >= 1) bite(); } else strain = Math.max(0, strain - dt * .8);
+    if (strain > .5) risky = true; else if (risky && strain < .15) { risky = false; if (held) { snd.saved(); once('saved', 'もちなおした', 2); } }
+  };
+  const inBody = (X        , Y        ) => { const [x, y] = local(X, Y); return Math.abs(y) < B.L / 2 && Math.abs(x) < girthL(y); };
+  const lay = () => { const { L, w, out, hay, spots, size } = B, whole = !K.bites, area = L * w * 1.72 * size | 0; toTray({ kind: 'big', ns: [], sub: { kind: 'giant', b: { L, w, out, hay, spots, size } }, len: L, r: w, sag: 0, area, mm: Math.round(L * MM * size), cm: Math.round(L * T.cm * size), whole, grade: whole ? 2 : 0, type: P.kind }, OX + CX * S, Math.max(80, B.y * S)); over = true; onDone(); };
+  const tend = (dt        ) => { // 60Hz で足りるもの
+    const { pts } = K, grips = tool === 2 || tool === 3; let tx = tip.tx, ty = tip.ty; const w = (y        ) => wide(y) - 7; // 道具の先。塊にはめりこまず、壁とのすき間へは入れる
+    if (held) [tip.x, tip.y] = at(held.x, held.y); else { ty = Math.min(ty, MOUTH + T.arm); if (ty > MOUTH - 10) tx = CX + clamp(tx - CX, -w(ty), w(ty)); if (inBody(tx, ty)) { const s = tx < CX + B.x ? -1 : 1, [lx] = local(tx, ty), topY = B.y - B.L / 2; if (ty - topY < 60 && Math.abs(lx) < B.w * .6) ty = topY - 4; else tx = CX + s * Math.min(w(ty), girth(ty) + 8); } tip.x += (tx - tip.x) * Math.min(1, dt * 30); tip.y += (ty - tip.y) * Math.min(1, dt * 30); }
+    if (tip.on && grips && !held && !outT) { let best = 58, b            = null; for (const q of B.out) { const [x, y] = at(q.x, q.y); if (y > MOUTH + T.arm - 40 || y < 14) continue; const d = Math.hypot(x - tip.tx, y - tip.ty); if (d < best) { best = d; b = q; } } if (!b && inBody(tip.tx, tip.ty) && tip.ty < MOUTH + T.arm - 40) { const [x, y] = local(tip.tx, tip.ty); b = { x: x * .9, y }; } if (b) { held = { x: b.x * .9, y: b.y * .97 }; strain = 0; snd.grip(); buzz(12); const [x, y] = at(held.x, held.y); crumb(x, y, 4, 70); } }
+    const quake = held ? Math.max(...pts.map(p => p.hp > 0 ? p.warn : 0), strain) : 0; if (quake > .45 && Math.random() < dt * lerp(3, 16, quake)) snd.groan(quake); if (held && strain > .4) { shake = Math.max(shake, strain * 4); if (Math.random() < dt * 14) snd.whiten(strain); }
+    // 耳かき
+    const v = Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt, fast = T.fast * gearOf('painFrom'); tip.lx = tip.tx; tip.ly = tip.ty; rubV += ((tip.on ? Math.min(v, 2200) : 0) - rubV) * Math.min(1, dt * 10); pain = Math.max(0, pain - dt * .7); clench = Math.max(0, clench - dt * .7); clenchT += dt; sore = Math.max(0, sore - dt * (tool === 4 && tip.on ? .65 : .2));
+    if (tool === 1 && tip.on && tip.y > MOUTH) { rubD += rubV * dt; const good = smooth(20, 80, rubV) * (1 - smooth(fast * .7, fast * 1.2, rubV) * .8), side = tip.x < CX ? -1 : 1; let b               = null, d = 60; for (const p of alive()) if (p.side === side) { const q = Math.abs(edge(p).y - tip.y); if (q < d) { d = q; b = p; } } if (b) { b.hp -= dt * T.scrape * good * (b.hard ? gearOf('scrapeStrong') / 1.7 : 1); if (b.hp <= 0) free(b); } if (rubD > 22) { rubD = 0; snd.kari(b ? .55 + Math.random() * .25 : .4); if (b) crumb(tip.x, tip.y, 2, 80); } if (!b && tip.ty > MOUTH + T.arm) once('arm', '奥は、耳かきでは届かない。塊をゆすって持ち上げる', 3.6); if (rubV > fast) pain += dt * 2 * gearOf('pain'); if (pain > 1) { pain = 0; clench = 1; clenchT = 0; sore = 1; winces++; flap = 1; shake = 18; snd.flinch(); buzz([40, 20, 40]); say('ゾウがびっくりした。やさしくこする', 2.6); } }
+    if (tool === 4 && tip.on && tip.y > MOUTH + 6) { const side = tip.x < CX ? -1 : 1; let b               = null, d = 64; for (const p of alive()) if (p.side === side) { const q = Math.abs(edge(p).y - tip.y); if (q < d) { d = q; b = p; } } // 綿棒。ふれた1か所だけに、しっかりしみこませる
+      if (b) { if (K.soaked <= 0) { if (tank > 0) { tank--; K.soaked = 1; snd.drop(); } else dry(); } const by = Math.min(K.soaked, dt * 1.3); if (by > 0) { K.soaked -= by; K.lube = Math.min(1, K.lube + by * T.soak); b.hp -= by * T.melt * 1.8 * gearOf('gooMelt') / (b.hard ? 1.2 : 1); if (Math.random() < dt * 9) snd.fizz(); if (b.hp <= 0) free(b); } } }
+    if (tool === 0 && tip.on && !outT) { tip.dt -= dt; if (tip.dt <= 0) { tip.dt = .24; if (tank > 0) { tank--; drops.push({ x: tip.x, y: tip.y + 8, vy: 60, side: tip.x < CX ? -1 : 1 }); snd.drop(); } else if (hintT <= 0) say('液を使い切った。あとは、ゆすって抜く', 2.6); } }
+    for (const d of drops) { d.vy += 1100 * dt; d.y += d.vy * dt; if (d.y > MOUTH + 20) d.x += (CX + d.side * (wide(d.y) - 8) - d.x) * Math.min(1, dt * 14); const p = alive().filter(p => p.side === d.side).map(p => ({ p, y: edge(p).y })).sort((a, b) => a.y - b.y)[0]; if (p && d.y > p.y - 8) { d.dead = 1; K.lube = Math.min(1, K.lube + T.soak); p.p.hp -= T.melt * gearOf('gooMelt') / (p.p.hard ? 1.5 : 1); snd.fizz(); for (let i = 0; i < 3; i++) bits.push({ x: d.x, y: d.y, vx: (Math.random() - .5) * 120, vy: -80, r: 2, a: 0, t: 4.2, c: '#a9ecff' }); if (p.p.hp <= 0) free(p.p); else once('lube', '液がしみて、くっつきが弱くなった', 2.4); } if (d.y > 720) { d.dead = 1; K.lube = Math.min(1, K.lube + T.soak); } } drops = drops.filter(d => !d.dead); K.lube = Math.max(0, K.lube - dt * .012);
+    rumble += (Math.abs(B.vy) + Math.abs(B.va) * 60 - rumble) * Math.min(1, dt * 12); snd.loop('slide', outT ? 0 : clamp(rumble / 210, 0, 1) * .6 * (.55 + .45 * Math.abs(Math.sin(clock * 14))), 260 + rumble * 1.2); snd.loop('scrape', 0); snd.loop('suck', tool === 2 && tip.on ? .16 : 0, 380 + strain * 500); if (!outT && Math.abs(B.vy) > 40) { shake = Math.max(shake, Math.min(5, Math.abs(B.vy) / 50)); if (Math.random() < dt * 12) crumb(CX + (Math.random() < .5 ? -1 : 1) * 92, MOUTH + 6, 1, 90); }
+    if (!alive().length && !told.half && B.y < MOUTH + 24) { told.half = 1; snd.goso(); shake = 16; buzz([30, 20, 50]); B.vy -= T.pop * .5; say('いちばん太い所が、口をこえた', 3); }
+    if (!outT && !alive().length && B.y + B.L / 2 < MOUTH + 26) { outT = .001; hold = .1; slow = calm ? 0 : .5; snd.goso(); snd.boom(); shake = calm ? 0 : 30; flap = 1; buzz([50, 30, 120]); crumb(CX, MOUTH, 46, 420); for (const r of [90, 150, 220]) rings.push({ x: CX, y: MOUTH, r, t: 0 }); B.vy = -T.pop; held = null; tip.on = false; say(K.bites ? 'ずごっと抜けた' : 'ずごっと、まるごと抜けた', 4); }
+    for (const q of bits) { q.t += dt; q.vy += 620 * dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.y > MOUTH + 10 && Math.abs(q.x - CX) > wide(q.y) - 3) { q.x = CX + Math.sign(q.x - CX) * (wide(q.y) - 3); q.vx *= -.3; } } bits = bits.filter(q => q.t < 5 && q.y < 760); for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < .45); shake *= Math.exp(-dt * 7); flap *= Math.exp(-dt * 1.4);
+    if (outT) { outT += dt; if (outT > .8) lay(); }
+  };
+  // 絵
+  const cave = ()       => { const L       = [], R       = []; for (let y = deep ? -700 : MOUTH - 22; y <= 820; y += y < 120 ? 30 : 8) { const w = deep ? lerp(132, wide(y), smooth(120, 226, y)) : wide(y) + (y < MOUTH ? (MOUTH - y) * 1.6 : 0); L.push({ x: CX - w, y }); R.unshift({ x: CX + w, y }); } return [...L, ...R]; };
+  const drawEar = (F       ) => {
+    g.lineCap = g.lineJoin = 'round'; const pts = cave(), land = () => { g.beginPath(); if (deep) { g.rect(-1600, -2600, 3600, 4400); return; } g.moveTo(-1600, 262); g.bezierCurveTo(-300, 246, -120, 236, 30, 212); g.quadraticCurveTo(74, 200, 92, 224); g.lineTo(CX - 60, 300); g.lineTo(CX + 60, 300); g.lineTo(318, 224); g.quadraticCurveTo(336, 200, 380, 212); g.bezierCurveTo(520, 236, 700, 250, 2000, 262); g.lineTo(2000, 1500); g.lineTo(-1600, 1500); g.closePath(); }, fold = F.fold ?? F.edge;
+    if (!deep) { g.fillStyle = F.hair; g.fillRect(-1600, -2600, 3600, 3200); for (let i = -12; i < 16; i++) { const x = -200 + i * 92; g.beginPath(); g.moveTo(x + 240, -300); g.bezierCurveTo(x + 120, -60, x, 120, x - 90, 420); stroke(30, 'rgba(255,226,206,.07)'); }
+      const f = calm ? 0 : Math.sin(clock * 22) * flap * 26, shell = (d        , c        ) => { g.beginPath(); g.moveTo(40 + d, 330); g.bezierCurveTo(-150 + d + f, 300, -210 + d + f, 60, -90 + d + f, -40 + d); g.bezierCurveTo(20, -110 + d, 330, -120 + d, 470 - d - f, -50 + d); g.bezierCurveTo(610 - d - f, 40, 560 - d - f, 300, 370 - d, 330); g.closePath(); g.fillStyle = c; g.fill(); }; shell(-6, F.edge); shell(0, F.rim); shell(24, F.ear); // 大きな耳
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(CX + s * (150 + i * 34), 20 + i * 22); g.quadraticCurveTo(CX + s * (185 + i * 38 + f * .1), 110 + i * 16, CX + s * (160 + i * 40), 190 + i * 8); g.save(); g.globalAlpha *= .45; stroke(3, F.edge); g.restore(); }
+      const q = g.createRadialGradient(CX, 220, 20, CX, 180, 200); q.addColorStop(0, F.bowl[0]); q.addColorStop(.6, F.bowl[1]); q.addColorStop(1, F.bowl[2]); g.beginPath(); g.moveTo(20, 330); g.bezierCurveTo(0, 130, 80, 24, CX, 22); g.bezierCurveTo(330, 24, 410, 130, 390, 330); g.closePath(); g.fillStyle = q; g.fill(); stroke(7, fold); }
+    g.save(); land(); const face = g.createLinearGradient(0, 200, 0, 720); face.addColorStop(0, F.face[0]); face.addColorStop(1, F.face[1]); g.fillStyle = face; g.fill(); g.clip(); land(); stroke(20, F.rim); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const y = 300 + i * 52, x = CX + s * (176 + (i * 37) % 90); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + s * 26, y + 9, x + s * 58, y - 3); g.save(); g.globalAlpha *= .5; stroke(3, F.edge); g.restore(); } poly(pts); stroke(62, F.line); poly(pts); stroke(26, mix(F.lining, '#ff8f88', clamp(sore * .7 + pain * .4, 0, 1))); g.restore();
+    const hole = g.createLinearGradient(0, deep ? -300 : 214, 0, 740); hole.addColorStop(0, `rgba(${F.hole[0]},${deep ? 1 : 0})`); hole.addColorStop(.08, `rgba(${F.hole[0]},${deep ? 1 : .8})`); hole.addColorStop(.35, F.hole[1]); hole.addColorStop(.7, F.hole[2]); hole.addColorStop(1, F.hole[3]); poly(pts); g.fillStyle = hole; g.fill(); return pts;
+  };
+  const drawBody = (b      ) => { // 塊そのもの。まん中を原点にして描く
+    loopPath(b.out); stroke(8, '#7d5020'); g.fillStyle = '#c98f42'; g.fill(); const { L, w } = b, was = g.globalAlpha; g.save(); loopPath(b.out); g.clip(); for (const [dx, c, a] of [[w * .55, '#a26c2c', .8], [-w * .2, '#dda957', 1], [-w * .42, '#ecc479', .9]]                              ) { g.globalAlpha = was * a; g.beginPath(); g.ellipse(dx, 0, w * (dx > 0 ? .75 : dx < -w * .3 ? .26 : .62), L * .49, 0, 0, TAU); g.fillStyle = c; g.fill(); } g.globalAlpha = was;
+    for (let i = 0; i < 9; i++) { const y = (-.42 + i * .105) * L; g.beginPath(); g.moveTo(-w * 1.1, y + 8); g.quadraticCurveTo(-w * .2, y - 12 + (i % 3) * 8, w * 1.1, y + 10); stroke(i % 2 ? 3 : 5, 'rgba(125,80,32,.33)'); }
+    g.globalAlpha = was * .75; for (const s of b.spots) { g.beginPath(); g.ellipse(s.x, s.y, s.r * 1.3, s.r, s.d * 3, 0, TAU); g.fillStyle = s.d < .5 ? '#8f5d25' : '#f3d596'; g.fill(); } g.globalAlpha = was; g.restore();
+    g.lineCap = 'round'; for (const h of b.hay) { g.beginPath(); g.moveTo(h.x, h.y); g.quadraticCurveTo(h.x + Math.cos(h.a) * h.l * .5 + 4, h.y + Math.sin(h.a) * h.l * .5, h.x + Math.cos(h.a) * h.l, h.y + Math.sin(h.a) * h.l); stroke(6, '#6f6a2a'); stroke(3.2, '#cfc46a'); } // わらが混ざっている
+  };
+  const drawMass = () => {
+    for (const p of K.pts) if (p.hp > 0) { const e = edge(p), k = (p.hard ? 25 : 18) * (.5 + .5 * p.hp), st = clamp(p.e / 16, 0, 1), m = k * (1 - st * .55), mx = (e.x + e.wx) / 2, wy = e.y + (B.y0 - B.y) * .5, c = mix(p.hard ? '#6b3f2a' : '#9c6428', '#fff3dc', clamp((p.warn - .5) * 1.1, 0, .75)); g.beginPath(); g.moveTo(e.wx, wy - k); g.quadraticCurveTo(mx, (wy + e.y) / 2 - m * .6, e.x, e.y - k); g.lineTo(e.x, e.y + k); g.quadraticCurveTo(mx, (wy + e.y) / 2 + m * .6, e.wx, wy + k); g.closePath(); g.fillStyle = c; g.fill(); stroke(2.5, 'rgba(80,46,24,.5)'); }
+    if (over) return; g.save(); g.translate(CX + B.x, B.y); g.rotate(B.a); drawBody(B); if (held && strain > .15) { g.beginPath(); g.arc(held.x, held.y, 34, 0, TAU); g.fillStyle = `rgba(255,246,226,${Math.min(1, strain) * .7})`; g.fill(); } g.restore();
+  };
+  const draw = (quiet = false) => { const q = calm ? 0 : shake, F = HIDE; g.save(); g.translate(OX + (Math.random() - .5) * q, (Math.random() - .5) * q); g.scale(S, S); const pts = drawEar(F); reel.mark(BODY); if (outT) { drawDark(pts, F); drawMass(); } else { drawMass(); drawDark(pts, F); if (carry('light')) see(); }
+    if (!quiet) { reel.mark(TOP); drawGrits(bits, drops, rings); const { x, y } = tip, s = x < CX ? -1 : 1, inn = y > MOUTH && !held, P = inn ? [[x, y], [x, lerp(y, MOUTH, .5)], [CX + s * 78, MOUTH - 20], [CX + s * 60 + 40, -240]] : [[x, y], [x + 14, y - 60], [x + 34, y - 140], [x + 90, y - 460]]; if (!over && !outT) drawGrip(P, 1.6, held ? 11 : 17, s, clamp(K.soaked, 0, 1)); wince(clenchT, 96, 190); } g.restore(); };
+  const see = () => { for (const p of alive()) { const e = edge(p); gauge((e.x + e.wx) / 2 - p.side * 8, e.y, p.hard ? 13 : 10, p.hp, p.warn > .6 ? '#fff6dc' : p.hard ? '#ff7a6b' : '#ffe08a'); } once('see', '透けて見える。輪は、まだくっついている所。赤いのは頑固', 4); }; // 耳のライト
+  const drawDark = (pts      , F       ) => { const k = carry('light') ? .3 : 1; g.save(); poly(pts); g.clip(); const d = g.createLinearGradient(0, 330, 0, 700); d.addColorStop(0, 'rgba(45,32,38,0)'); d.addColorStop(.5, `rgba(45,32,38,${.45 * k})`); d.addColorStop(1, `rgba(45,32,38,${.93 * k})`); g.fillStyle = d; g.fillRect(-100, 320, 700, 560); g.restore(); for (const s of [-1, 1]) { const w = wide(MOUTH + 6); g.beginPath(); g.ellipse(CX + s * (w + 13), MOUTH + 4, 14, 24, s * .4, 0, TAU); g.fillStyle = mix(F.lip, '#ff8f88', clamp(sore * .7, 0, 1)); g.fill(); g.beginPath(); g.ellipse(CX + s * (w + 10), MOUTH - 4, 5, 9, s * .4, 0, TAU); g.fillStyle = 'rgba(255,240,236,.6)'; g.fill(); } };
+  return { kind: 'giant', T, open(i     , done            ) { P = PLUGS[i.plug]; deep = i.plug > 0; onDone = done; i.sec ??= bare({}); K = (i.sec.sub ??= make(P))        ; B = K.B; told = i.sec.told; held = null; over = false; tip = nib(); tip.ty = tip.y = 170; bits = []; drops = []; rings = []; sore = clench = pain = shake = strain = rubV = rubD = outT = flap = rumble = 0; clenchT = 9; if (!told.start) { told.start = 1; say('特大のがつまっている。つまんで、ゆすってみる', 6); } this.fit(); },
+    run(dt        ) { acc += dt; while (acc >= 1 / 240) { acc -= 1 / 240; if (!over) step(1 / 240); } if (!over) tend(dt); else snd.loop('slide', 0); }, draw,
+    aim(x        , y        ) { tip.tx = (x - OX) / S; tip.ty = y / S; }, press() { if (!held) { tip.lx = tip.tx; tip.ly = tip.ty; } tip.dt = 0; tip.on = !outT && !over; }, lift() { held = null; tip.on = false; },
+    fit() { S = Math.min(W / 390, (H - 112 * U) / 690); OX = W / 2 - CX * S; }, anchor: () => ({ x: OX + CX * S, y: 330 * S, r: 96 * S }), keep() { held = null; B.vx = B.vy = B.va = 0; },
+    state(i     ) { const k = i.sec .sub        , left = (s        ) => { const q = k.pts.filter(p => p.side === s); return q.reduce((a, p) => a + Math.max(0, p.hp), 0) / (q.length || 1); }; return { hp: [left(-1), left(1)], top: PLUGS[i.plug].top, len: over && K === k ? 0 : 200 }; },
+    laid(i       ) { const s = i.sub                                                   ; if (s.kind === 'lump') { const r = s.r; g.beginPath(); g.arc(0, 0, r, 0, TAU); stroke(4, '#7d5020'); g.fillStyle = '#d29a4a'; g.fill(); g.beginPath(); g.ellipse(-r * .3, -r * .35, r * .35, r * .2, -.4, 0, TAU); g.fillStyle = '#ecc479'; g.fill(); } else { g.save(); g.rotate(-TAU / 4); drawBody(s.b); g.restore(); } },
+    get S() { return S; }, get OX() { return OX; }, get tense() { return strain; }, get pain() { return pain; }, get tip() { return tip; }, get over() { return over; }, get body() { return B; }, get patches() { return K.pts; }, get left() { return alive().length; }, get held() { return held; }, get bites() { return K.bites; }, get outT() { return outT; }, get lube() { return K.lube; }, at, edge, wide, MOUTH, CX };
+})();
+
 const side = (() => {
 let T = SIDE; const GAP = 24, MOUTH = 250, NECK = 338; let END = 722; // END: 穴のつきあたり。大物の長さに合わせて変わる
 let N = 0, BELLY = 0, REACH = 572, P       = null , mat = false, bent = false, deep = false, last = false; // いま開いている大物。mat: 材質が2つ、bent: 穴に曲がり角がある
@@ -336,12 +623,15 @@ const W2 = (n         , side        ) => n.ws ? n.ws[side < 0 ? 0 : 1] : n.wet, 
 let node            = [], link            = [], stick             = [], bits          = [], drops         = [], sparks          = [], rings                                                              = [], goo                                          = [], reds                                           = [], told       = {};
 let grab = -1, slipT = 0, tension = 0, cam = 0, shake = 0, lit = 340, outT = 0, popped = false, cork = 0, tornN = 0, flip = 1, glow = 0, touched = false, phase                 = 'play';
 let soaked = 0; // 綿棒が吸った液
+let peg            = null, froth                                                      = [], both = false; // peg: 手を離しても吸盤が引いている先、froth: 泡、both: 二股で両側をこすっているか
+let sway = 0, jolt = 0; // ばねのピンセット: 次にゆれるまで、ゆれている度合い
+let off = { x: 0, y: 0 }; // はりついた吸盤を持ち直したときの、指とのずれ
 let tongs = false; // ピンセットで頭をつまんでいるか
 let puffV = 0, camOut                = null, pops = 0, pain = 0, clenchT = 9, fv = 0, eff = 0, rubT = 0, tip                                                                             = { x: 195, y: 190, tx: 195, ty: 190, on: false }, rod                                                                                      = { y: 200, side: -1, tr: 0, ly: 190 }, onDone = () => {};
 const make = (p      , id        )          => { // はじめて開いたときに、節とつなぎとくっつきを作る
   const r = rnd(71 + id * 13), side = p.mat;
   const node = p.w.map((w, i) => {
-    const y = p.top + i * GAP, own = side && i < side[0].length, sk = own ? [0, 1].map((k)        => side[k][i] === 'd' ? 'dry' : 'goo') : undefined; return { sk, ws: own ? [0, 0] : undefined, kind: sk ? sk.includes('dry') ? 'dry' : 'goo' : '', tone: p.tone, hump: p.humps?.find(k => k[0] === i)?.[1] ?? 0, w0: w, body: p.body?.[i], knobs: p.knobs?.filter(k => k[0] === i).map(k => k.slice(1)), arc: p.arc?.[i], rim: p.body && [-1, 1].map(d => Math.max(...p.body [i].map(([, o, b]) => d * o + b), ...p.knobs .filter(k => k[0] === i).map(([, , o, q]) => d * o + q))), roll: p.roll, rough: p.rough, gloss: p.gloss, x: cx(y), y, y0: y, vx: 0, vy: 0, w, wet: 0, off: 0, open: [0, 0], gone: false,
+    const y = p.top + i * GAP, own = side && i < side[0].length, sk = own ? [0, 1].map((k)        => ({ d: 'dry', p: 'puff' }                         )[side[k][i]] ?? 'goo') : undefined; return { sk, ws: own ? [0, 0] : undefined, kind: sk ? sk.includes('dry') ? 'dry' : sk.includes('puff') ? 'puff' : 'goo' : '', tone: p.tone, hump: p.humps?.find(k => k[0] === i)?.[1] ?? 0, w0: w, body: p.body?.[i], knobs: p.knobs?.filter(k => k[0] === i).map(k => k.slice(1)), arc: p.arc?.[i], rim: p.body && [-1, 1].map(d => Math.max(...p.body [i].map(([, o, b]) => d * o + b), ...p.knobs .filter(k => k[0] === i).map(([, , o, q]) => d * o + q))), roll: p.roll, rough: p.rough, gloss: p.gloss, x: cx(y), y, y0: y, vx: 0, vy: 0, w, wet: 0, off: 0, open: [0, 0], gone: false,
       bump: [r(), r(), r(), r()].map(v => v * 2 - 1), mark: Array.from({ length: 7 }, () => ({ u: r() * 1.7 - .85, v: r() - .5, r: 2 + r() * 5, a: r() * TAU, k: r() })) }           ;
   });
   const link = p.w.slice(1).map((_, i) => ({ rest: GAP, base: GAP, bend: 0, str: side || p.bend ? T.flat : i === 2 ? .86 : i === 10 ? .92 : 1, tired: 0, cut: false, crack: 0, z: r() * 2 - 1 }));
@@ -350,12 +640,18 @@ const make = (p      , id        )          => { // はじめて開いたとき�
   return { node, link, stick, humps: (p.humps ?? []).map(([i, side]) => ({ i, side, y: p.ledge [side < 0 ? 0 : 1], bend: 0, done: false, why: ''        })), tornN: 0, lit: p.top + 40, told: {} };
 };
 const open = (i     , done            ) => { // 途中で上からに戻ったものは、戻ったときのまま開く
-  T = times({ ...SIDE, ...rule().tune }, 'side'); soaked = 0; P = PLUGS[i.plug]; HW = canalOf(P); END = HW.at(-1) [0]; fit(); deep = i.plug > 0; last = i.plug === PLUGS.length - 1; N = P.w.length; BELLY = P.belly[0]; REACH = P.reach; mat = !!P.mat; bent = !!P.bend; lean = 0; caught = null; onDone = done; i.sec ??= make(P, i.plug); ({ node, link, stick, humps, tornN, lit, told } = i.sec);
+  alt = own = null; soaked = 0; const p = PLUGS[i.plug]; if (p.chain || p.giant) { stage(i, done); own = p.chain ? chain : giant; own.open(i, () => { phase = 'end'; done(); }); ({ node, told } = i.sec ); return; }
+  if (p.twins) { stage(i, done); twin.open(i); alt = twin; return; }
+  T = times({ ...SIDE, ...p.tune }, 'side'); soaked = 0; P = PLUGS[i.plug]; HW = canalOf(P); END = HW.at(-1) [0]; fit(); deep = i.plug > 0; last = i.plug === PLUGS.length - 1; N = P.w.length; BELLY = P.belly[0]; REACH = P.reach; mat = !!P.mat; bent = !!P.bend; lean = 0; caught = null; peg = null; froth = []; both = false; onDone = done; i.sec ??= make(P, i.plug); ({ node, link, stick, humps, tornN, lit, told } = i.sec);
   bits = []; drops = []; sparks = []; rings = []; goo = []; reds = []; grab = -1; tension = slipT = shake = outT = cork = glow = puff = puffV = pain = sore = clench = fv = eff = rubT = 0; clenchT = 9; camOut = null; popped = false; phase = 'play';
   const h = headOf(); cam = h < 0 ? 0 : Math.min(0, node[h].y - 180); tip = { x: 195, y: 190, tx: 195, ty: 190, on: false }; rod = { y: 200, side: -1, tr: 0, ly: 190 };
 };
-const keep = (i     ) => Object.assign(i.sec , { tornN, lit, told });
-const state = (i     ) => { // 上からの絵に映すための、いまの様子。左右それぞれ残っているくっつきの割合、頭の深さ、長さ
+const stage = (i     , done            ) => { // 節とばねで動かない大物のために、穴と道具だけを用意する
+  T = times({ ...SIDE, ...PLUGS[i.plug].tune }, 'side'); P = PLUGS[i.plug]; HW = canalOf(P); END = HW.at(-1) [0]; fit(); deep = i.plug > 0; last = i.plug === PLUGS.length - 1; N = 0; BELLY = 0; REACH = P.reach; mat = false; bent = !!P.bend; lean = 0; caught = null; peg = null; froth = []; both = false; onDone = done; node = []; link = []; stick = []; humps = [];
+  bits = []; drops = []; sparks = []; rings = []; goo = []; reds = []; grab = -1; tension = slipT = shake = outT = cork = glow = puff = puffV = pain = sore = clench = fv = eff = rubT = cam = 0; clenchT = 9; camOut = null; popped = false; phase = 'play'; tongs = false; lit = END; tornN = 0; told = i.sec?.told ?? {}; tip = { x: 195, y: 190, tx: 195, ty: 190, on: false }; rod = { y: 200, side: -1, tr: 0, ly: 190 };
+};
+const keep = (i     ) => own ? own.keep() : alt ? alt.keep(i) : Object.assign(i.sec , { tornN, lit, told });
+const state = (i     ) => { const pl = PLUGS[i.plug]; if (pl.chain) return chain.state(i); if (pl.giant) return giant.state(i); if (i.sec?.halves) return twin.state(i); // 上からの絵に映すための、いまの様子。左右それぞれ残っているくっつきの割合、頭の深さ、長さ
   const s = i.sec , h = s.node.findIndex(n => !n.gone), left = (k        ) => { const a = s.stick.filter(q => q.side === (k ? 1 : -1)); return a.reduce((t, q) => t + (s.node[q.i].gone ? 0 : q.hp), 0) / a.length; }; return { hp: [left(0), left(1)], top: h < 0 ? END : s.node[h].y, len: h < 0 ? 0 : s.node.at(-1) .y - s.node[h].y };
 };
 const thirsty = (s        ) => { if (!kit().includes(0)) { say('ねばる所が残っている。つまんで、のばして切る', 3.4); return; } if (tank <= 0) { dry(); return; } say(s, 3.4); nudge = 0; nudgeT = 3.4; };
@@ -364,6 +660,15 @@ const headOf = () => node.findIndex(n => !n.gone);
 const tailOf = (i        ) => { while (i < N - 1 && !link[i].cut) i++; return i; };
 const frontier = (side        ) => { // その側で、上から最初に残っているくっつき
   let best                  = null; for (const s of stick) if (s.side === side && s.hp > 0 && !node[s.i].gone && (!best || s.i < best.i)) best = s; return best;
+};
+const fat = (n         , side = 0)         => !n.sk ? 0 : side ? K2(n, side) === 'puff' ? W2(n, side) : 0 : Math.max(fat(n, -1), fat(n, 1)); // ふくらみ具合（0〜1）
+const plugged = (side        ) => { const h = headOf(); if (h >= 0) for (let i = h; i < N; i++) if (fat(node[i], side) > .4) return i; return -1; }; // その側で、すき間をふさいでいる所
+const swell = (dt        ) => { // 液を吸った所が太り、となりの皮を壁から押しはがす。しぼむとき、中がすかすかになる
+  for (let i = 0; i < N; i++) { const n = node[i]; if (!n.sk?.includes('puff')) continue; let sum = 0;
+    for (const k of [0, 1]) { if (n.sk[k] !== 'puff') continue; const was = n.ws [k]; n.ws [k] = Math.max(0, was - T.ebb * dt); sum += n.ws [k]; if (was <= 0) continue; for (const j of [i - 1, i]) if (link[j] && !link[j].cut) hurt(j, (was - n.ws [k]) * T.tire / 2);
+      if (n.ws [k] > .3 && !n.gone) for (const s of stick) if (s.side === (k ? 1 : -1) && s.hp > 0 && Math.abs(s.i - i) < 3 && !node[s.i].gone) { s.hp -= dt * T.shove * n.ws [k] * (s.goo ? .15 : s.strong ? .5 : 1); if (s.hp <= 0) { freeStick(s, true); if (!told.shove && hintT <= 0) { told.shove = 1; say('ふくらんで、となりの皮がはがれた', 2.6); } } } }
+    const to = n.w0 * T.swell * Math.max(sum / 2, Math.max(...n.ws .map((w, k) => n.sk [k] === 'puff' ? w : 0)) * .8), d = (to - (n.fat ?? 0)) * Math.min(1, dt * 5); n.fat = (n.fat ?? 0) + d; n.w += d;
+  }
 };
 const widthAt = (n         ) => n.w - (bent ? T.shave : 2.5) * (n.open[0] + n.open[1]);
 const dugAt = (i        , side        ) => { let s                  = null; for (const k of stick) if (k.side === side && (k.i >= i ? !s || s.i < i || k.i < s.i : !s || s.i < k.i)) s = k; return !!s?.dug; }; // 曲がり角: その節の、その側の皮を、耳かきで削ってあるか
@@ -401,16 +706,18 @@ const pop = (big        ) => {
 // 曲がり角。こぶが出っぱりを越えるとき、反対側へ逃がせないと塊が曲がり、続けると折れる
 const pieceOf = (i        ) => { let a = i; while (a > 0 && !link[a - 1].cut) a--; return [a, tailOf(i)]; };
 const loaded = (k      ) => { const [a, z] = pieceOf(k.i); return !node[k.i].gone && k.i > a && k.i < z; }; // 端にあるこぶは、塊ごと向きを変えて抜けられる
+const roomFor = (k      ) => node[k.i].open[k.side < 0 ? 1 : 0], squash = (k      , to        ) => (1 - T.ease * smooth(.35, .75, -to * k.side) * roomFor(k)) * (1 - T.ease * smooth(...T.soften                    , node[k.i].wet)); // こぶが当たったときに曲げられる量。to: 引く向き
+const brace = (k      , l         ) => lerp(T.hold, T.thin, node[k.i].open[0] * node[k.i].open[1]) * lerp(.55, 1, clamp(l.str / T.flat, 0, 1)); // それに耐えられる量
+const tug = ()     => ({ x: tip.tx + off.x, y: tip.ty + off.y }); // 指が引いている先
 const corner = (dt        ) => {
-  const want = grab >= 0 ? clamp((tip.tx - cx(node[grab].y)) / T.lean, -1, 1) : 0; lean += (want - lean) * Math.min(1, dt * 12); caught = null;
+  const want = grab >= 0 ? clamp(((peg ?? tug()).x - cx(node[grab].y)) / T.lean, -1, 1) : 0; lean += (want - lean) * Math.min(1, dt * 12); caught = null;
   for (const k of humps) {
     const n = node[k.i], d = n.y - k.y, at = k.i < Math.min(15, N - 3) ? k.i : k.i - 1, l = link[at]; if (k.done) continue;
     if (d < -14) { k.done = true; l.bend = 0; if (grab >= 0 && loaded(k)) { snd.over(); spark(n.x + k.side * n.w, n.y, 6, 120, '#ffe9a8'); buzz(14); } continue; }
     let over = 0;
     if (d < 14 && loaded(k)) {
-      const [o0, o1] = n.open, room = k.side < 0 ? o1 : o0, both = o0 * o1, soft = smooth(...T.soften                    , n.wet);
-      const S = (1 - T.ease * smooth(.35, .75, -lean * k.side) * room) * (1 - T.ease * soft), C = lerp(T.hold, T.thin, both) * lerp(.55, 1, clamp(l.str / T.flat, 0, 1));
-      over = S - C; if (over > 0) { n.stop = true; k.why = both > .5 ? 'thin' : room < .5 ? 'room' : 'lean'; if (grab >= 0 && (!caught || k.bend > (caught        ).bend)) caught = k; k.bend += dt * lerp(.6, 1, S) * smooth(.2, .9, tension) / T.snapT; }
+      const [o0, o1] = n.open, room = k.side < 0 ? o1 : o0, both = o0 * o1, S = squash(k, lean);
+      over = S - brace(k, l); if (over > 0) { n.stop = true; k.why = both > .5 ? 'thin' : room < .5 ? 'room' : 'lean'; if (grab >= 0 && (!caught || k.bend > (caught        ).bend)) caught = k; k.bend += dt * lerp(.6, 1, S) * smooth(.2, .9, tension) / T.snapT; }
     }
     if (over <= 0 || tension < .2) k.bend = Math.max(0, k.bend - dt * T.mend);
     l.bend = k.bend; if (k.bend >= 1) { broke ||= k.why; k.done = true; l.bend = 0; cut(at); }
@@ -425,12 +732,12 @@ const step = (dt        ) => {
   let F                                    = null;
   tension = 0;
   if (grab >= 0) {
-    const n = node[grab]; let fx = T.cupK * (tip.tx - n.x) - 1.7 * n.vx, fy = T.cupK * (tip.ty - n.y) - 1.7 * n.vy, m = Math.hypot(fx, fy), cap = lerp(T.cupCap, T.cupCapWet, n.wet) * (tongs ? T.tongs : 1);
-    if (m > cap) { fx *= cap / m; fy *= cap / m; }
+    const n = node[grab], to = peg ?? tug(); let fx = T.cupK * (to.x - n.x) - 1.7 * n.vx, fy = T.cupK * (to.y - n.y) - 1.7 * n.vy, m = Math.hypot(fx, fy), cap = lerp(T.cupCap, T.cupCapWet, n.wet) * (tongs ? T.tongs : 1), most = peg ? cap * GEAR.held : cap;
+    if (m > most) { fx *= most / m; fy *= most / m; m = Math.min(m, peg ? most : m); }
     F = { fx, fy }; tension = clamp(-fy / cap, 0, 1);
     const speed = Math.abs(n.vy);
     slipT = m >= cap && speed < 30 && !tongs ? slipT + dt : Math.max(0, slipT - dt * 2);
-    if (slipT > T.cupSlip) { grab = -1; slipT = 0; tip.on = false; F = null; snd.slip(); if (!bent && tank <= 0 && !told.far && [-1, 1].some(d => { const f = frontier(d); return f && node[f.i].y > reach(); })) { told.far = 1; say('滑った。奥のくっつきを、耳かきでこすってみる', 3.4); } else if (stick.some(s => s.goo && s.hp > 0 && s.i >= headOf())) thirsty('滑った。ねばる所を、液で溶かす'); else say('滑った。くっつきを減らしてから引く', 3); }
+    if (slipT > T.cupSlip) { grab = -1; off = { x: 0, y: 0 }; slipT = 0; tip.on = false; F = null; snd.slip(); if (!bent && tank <= 0 && !told.far && [-1, 1].some(d => { const f = frontier(d); return f && node[f.i].y > reach(); })) { told.far = 1; say('滑った。奥のくっつきを、耳かきでこすってみる', 3.4); } else if (stick.some(s => s.goo && s.hp > 0 && s.i >= headOf())) thirsty('滑った。ねばる所を、液で溶かす'); else say(node.some(q => !q.gone && fat(q) > .35) ? '滑った。ふくらんだ所が、つっかえている' : '滑った。くっつきを減らしてから引く', 3); }
   }
   for (const n of node) { n.fx = 0; n.fy = 0; n.stop = false; } if (bent) corner(dt);
   if (F) { node[grab].fx += F.fx; node[grab].fy += F.fy; }
@@ -468,7 +775,7 @@ const step = (dt        ) => {
     const inside = smooth(236, 268, n.y), m = T.mass, held = grab >= 0 && i >= grab && i <= tailOf(grab);
     if (held) n.fy += T.gravity * m * (1 - inside) * (outT ? 2.4 : 1);
     n.vx += n.fx / m * dt; n.vy += n.fy / m * dt; if (n.stop && n.vy < 0) n.vy = 0;
-    const sq = Math.max(0, widthAt(n) * lerp(1, .93, n.wet) - half(n.y) - tight(n.y)) * T.squeeze * (1 - .72 * n.wet) * (held ? grip : 2), stop = sq * dt / m;
+    const sq = Math.max(0, widthAt(n) * lerp(1, .93, n.fat ? 0 : n.wet) - half(n.y) - tight(n.y)) * T.squeeze * (1 - .72 * (n.fat ? 0 : n.wet)) * (held ? grip : 2), stop = sq * dt / m;
     n.vy -= Math.sign(n.vy) * Math.min(Math.abs(n.vy), stop);
     const damp = Math.exp(-dt * (held ? lerp(1.6, lerp(bent && !popped ? T.slow : 1.2, bent ? T.slow : 3, n.wet), inside) : 30)); n.vx *= damp * (inside > .5 ? .97 : 1); n.vy *= damp;
     n.x += n.vx * dt; n.y += n.vy * dt;
@@ -487,11 +794,26 @@ const pinch = (dt        , f                 , lim        ) => { // ピンセッ
   if (f.goo) { if (Math.random() < dt * 5) { snd.necha(); goo.push({ x0: wx, y0: node[f.i].y, t: 0 }); } if (f.i < N - 1 && !link[f.i].cut) hurt(f.i, dt * T.pinchTear * (1 - W2(node[f.i], f.side))); } else if (Math.random() < dt * 9) snd.tick(.8);
   if (f.hp <= 0) { f.dug = true; freeStick(f, false); }
 };
-const swab = (dt        ) => { // 綿棒: ふれた側の、近くのぬれを吸う。くっつきは取れない。吸った液は、少しだけ戻る
-  const k = rod.side < 0 ? 0 : 1, f = frontier(rod.side); let got = 0; sore = Math.max(0, sore - dt * SWAB.calm); touched = true;
-  node.forEach((n, i) => { if (n.gone || Math.abs(n.y - rod.y) > 46 && !(f && f.i === i && node[i].y - rod.y < 60)) return; const was = n.ws ? n.ws[k] : n.wet, v = Math.min(was, dt * SWAB.draw * (.35 + was)); if (n.ws) { n.ws[k] -= v; n.wet = (n.ws[0] + n.ws[1]) / 2; } else n.wet -= v; got += v; });
-  if (got <= dt * .02) return; soaked += got; if (Math.random() < dt * 7) { snd.fizz(); spark(tip.x, rod.y, 1, 30, '#a9ecff'); }
-  if (soaked >= SWAB.back) { soaked -= SWAB.back; if (tank < rule().tank) { tank++; snd.drop(); } }
+const swab = (dt        ) => { // 綿棒: 乾いた所のぬれを吸い、ねばる所と黒いこぶだけをぬらす。ふくんだ液がなくなると、液の残りから1滴ふくむ
+  const k = rod.side < 0 ? 0 : 1, f = frontier(rod.side); let did = 0; sore = Math.max(0, sore - dt * SWAB.calm); touched = true;
+  const by = node.map((n, i) => ({ n, i })).filter(({ n, i }) => !n.gone && (Math.abs(n.y - rod.y) <= SWAB.near || f?.i === i && n.y - rod.y < 60)), add = (n         , v        ) => { if (n.ws) { n.ws[k] += v; n.wet = (n.ws[0] + n.ws[1]) / 2; } else n.wet += v; };
+  const thirst = by.filter(({ n, i }) => W2(n, rod.side) < SWAB.full && (n.hump === rod.side || (n.sk ? n.sk[k] === 'goo' : !mat && !bent && f?.i === i))), damp = by.filter(({ n }) => n.sk ? n.sk[k] === 'dry' : bent && !n.hump);
+  for (const { n } of damp) { const was = W2(n, rod.side), v = Math.min(was, dt * SWAB.draw * (.35 + was)); add(n, -v); soaked = Math.min(SWAB.load * 3, soaked + v); did += v; }
+  if (thirst.length && soaked <= 0) { if (tank > 0) { tank--; soaked = SWAB.load; snd.drop(); } else dry(); }
+  if (soaked > 0) for (const { n } of thirst) { const v = Math.min(soaked, dt * SWAB.give / thirst.length); add(n, v); soaked -= v; did += v; }
+  if (did > dt * .02 && Math.random() < dt * 9) { snd.fizz(); spark(tip.x, rod.y, 2, 34, '#a9ecff'); }
+};
+const split = (dt        ) => { // 二股の耳かき: 塊をまたいで、両側のくっつきを同時にこする。片側だけ残したいときは、いつもどおり壁ぎわへ寄せる
+  both = true; touched = true; eff = smooth(...T.gentle                    , fv) * lerp(1, T.roughEff, smooth(...T.rough                    , fv)) * (1 - sore * .3); let hit = false;
+  for (const d of [-1, 1]) { const s = frontier(d); if (!s) continue; const n = node[s.i], sw = W2(n, d), y = n.y - rod.y; if (y < -GEAR.forkUp || y > GEAR.forkDown || n.y > reach()) continue; hit = true;
+    const tacky = s.goo ? 1 - smooth(.15, .5, sw) : 0; s.hp -= dt * eff * GEAR.fork * (s.strong ? T.scrapeStrong : T.scrape) * (1 + sw * 1.4) * lerp(1, tornN ? T.gooTorn : T.gooRub, tacky);
+    if (rod.tr > 17) { const x = cx(n.y) + d * (half(n.y) - 5); if (tacky >= .5) { if (Math.random() < .5) goo.push({ x0: x, y0: n.y, t: 0 }); snd.necha(); } else { spark(x, n.y - 6, 2, 95, '#ffe9a8'); crumb(x, n.y - 6, 1, 50, n.wet); } }
+    if (s.hp <= 0) { s.dug = true; freeStick(s, false); } }
+  if (rod.tr > 17) { rod.tr = 0; if (hit) snd.kari(.85); } return hit ? .35 : 0;
+};
+const bubble = (dt        ) => { // 泡の液: 落ちた所にとどまり、上下へ広がりながら、しみ続ける。乾いた所はよける
+  for (const f of froth) { f.t += dt; const r = 1 + Math.min(2, Math.floor(f.t)), k = f.side < 0 ? 0 : 1; for (let o = -r; o <= r; o++) { const n = node[f.i + o]; if (!n || n.gone) continue; const v = dt * T.drop * GEAR.froth * (Math.abs(o) === r ? .5 : 1); if (!n.sk) n.wet += v; else if (n.sk[k] === 'goo') n.ws [k] += v; } if (Math.random() < dt * 9) snd.fizz(); }
+  froth = froth.filter(f => f.t < f.d && !node[f.i].gone);
 };
 const slowStep = (dt        ) => { // 60Hz で足りるもの
   const head = headOf();
@@ -504,11 +826,15 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
     if (caught && tension > .2) { const b = caught.bend; if (Math.random() < dt * lerp(5, 17, b)) { snd.creak(b); buzz(4 + b * 14 | 0); shake = Math.max(shake, b * 5); if (b > .5) crumb(node[caught.i].x + caught.side * 40, node[caught.i].y, 1, 60); }
       if (b > .5 ? !told.creak : !told.hump && hintT <= 0) { told[b > .5 ? 'creak' : 'hump'] = 1; say(b > .5 ? 'ミシミシいっている。いま離せば折れない' : '黒いこぶが、出っぱりに引っかかった', 3); } }
   }
+  if (mat) swell(dt);
   if (mat) for (let i = 0; i < N; i++) { // 粘る所どうしは、下へも左右へもしみる。乾いた所へは広がらない
-    const n = node[i], m = node[i + 1]; if (!n.sk) continue; for (const k of [0, 1]) { if (n.sk [k] === 'dry') { n.ws [k] = Math.max(0, n.ws [k] - T.dryOff * dt); continue; } if (m?.sk && !link[i].cut && m.sk[k] === 'goo') { const f = (n.ws [k] - m.ws [k]) * T.seep * 2.4 * dt; n.ws [k] -= f * .6; m.ws [k] += f; } }
+    const n = node[i], m = node[i + 1]; if (!n.sk) continue; for (const k of [0, 1]) { if (n.sk [k] === 'puff') continue; if (n.sk [k] === 'dry') { n.ws [k] = Math.max(0, n.ws [k] - T.dryOff * dt); continue; } if (m?.sk && !link[i].cut && m.sk[k] === 'goo') { const f = (n.ws [k] - m.ws [k]) * T.seep * 2.4 * dt; n.ws [k] -= f * .6; m.ws [k] += f; } }
     if (n.sk [0] === 'goo' && n.sk [1] === 'goo') { const f = (n.ws [0] - n.ws [1]) * T.cross * dt; n.ws [0] -= f; n.ws [1] += f; }
     n.ws = n.ws .map(v => clamp(v, 0, 1)); n.wet = (n.ws [0] + n.ws [1]) / 2;
   } else if (!bent) for (let i = N - 2; i >= 0; i--) if (!link[i].cut) { const f = (node[i].wet - node[i + 1].wet) * T.seep * dt; if (f > 0) { node[i].wet -= f * .35; node[i + 1].wet += f; } }
+  if (peg && caught) { letGo(); say('こぶに当たって、吸盤が外れた', 3); } // 折れる前に、自分で外れる
+  bubble(dt); jolt *= Math.exp(-dt * 9);
+  if (tongs && grab >= 0 && !outT && tension > .15 && fv < GEAR.rest && has('spring')) { sway += dt; if (sway > GEAR.twitch) { sway = 0; jolt = 1; snd.kari(.7); buzz(6); node[grab].vx += (flip = -flip) * 60; for (const d of [-1, 1]) { const f = frontier(d); if (!f || f.i > tailOf(grab)) continue; f.hp -= GEAR.jolt * (f.strong || f.goo ? .4 : 1); const e = edge(f.i, d); crumb(e.x, e.y, 1, 45); if (f.hp <= 0) { f.dug = true; freeStick(f, false); } } } } else sway = 0; // ばねのピンセット: 頭をつまんで止めると、塊がゆれて、手前のくっつきから少しずつゆるむ
   for (const n of node) { n.wet = clamp(n.wet, 0, 1); if (!n.gone && n.wet > .15 && n.y > 240 && Math.random() < dt * n.wet * 1.6) { sparks.push({ x: n.x + (Math.random() * 2 - 1) * n.w * .9, y: n.y, vx: 0, vy: -26, t: 0, d: .6, r: 1.5 + Math.random() * 2.5, bub: 1 }); if (Math.random() < .5) snd.fizz(); } }
   // 道具
   const want = { x: tip.tx, y: tip.ty }, hy = head < 0 ? END - 14 : node[head].y - 16, inX = Math.abs(want.x - cx(MOUTH)) < 110;
@@ -520,8 +846,8 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
   for (const k of goo) k.t += dt; goo = goo.filter(k => k.t < .3);
   // 指の速さを「力」の代わりに使う
   clenchT += dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.a -= dt * .16) > 0);
-  const raw = tip.on ? Math.abs(tip.ty - rod.ly) / dt * S / near() : 0; rod.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); let hurting = false; eff = 0;
-  if (tool === 1 || tool === 4 || tool === 3 && grab < 0 && !tongs) {
+  const raw = tip.on ? Math.abs(tip.ty - rod.ly) / dt * S / near() : 0; rod.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor); let hurting = false; eff = 0; both = false;
+  if (tool === 1 || tool === 4 || tool === 3 && (grab < 0 || peg) && !tongs) {
     const far = reach();
     const f0 = frontier(rod.side), gate = Math.max(bent ? MOUTH - 14 : -1e9, f0 ? Math.min(hy, node[f0.i].y - 54) : hy); // ここより下は、壁と塊の隙間
     const deep = want.y > gate && head >= 0 && (bent || node[head].y > MOUTH - 10); let ty = Math.min(want.y, END - 14);
@@ -529,14 +855,15 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
     if (side === rod.side || rod.y <= gate + 6 || !tip.on) rod.over = false; else if (deep && Math.abs(want.x - cx(clamp(want.y, 250, END))) > (bent ? 40 : 26)) rod.over = true; // 反対側へは、いったん上まで戻って入り直す
     if (rod.over) ty = gate - 2; else if (rod.y <= gate + 6) rod.side = side;
     const f = frontier(rod.side); let lim = Infinity;
-    if (deep || rod.y > gate) { lim = Math.min(far, f ? node[f.i].y - 9 : far); if (f && head > f.i) lim = END; }
+    if (deep || rod.y > gate) { lim = Math.min(far, f ? node[f.i].y - 9 : far); if (f && head > f.i) lim = END; const b = plugged(rod.side); if (b >= 0 && node[b].y - 15 < lim) { lim = node[b].y - 15; if (tip.on && ty > lim + 20 && hintT <= 0) say('ふくらんで、すき間がふさがっている', 2.4); } }
     if (clenchT < T.shut) lim = Math.min(lim, gate - 14); // 縮んでいるあいだは入れない
     const over = ty - lim; ty = Math.min(ty, lim); rod.y += clamp(ty - rod.y, -6000 * dt, 6000 * dt);
-    const inn = tip.on && deep && rod.y > gate + 6 && clenchT >= T.shut, hw = half(rod.y), dist = (want.x - cx(rod.y)) * rod.side, onWax = inn && dist < hw * (bent ? .15 : .42), intoWall = inn ? clamp((dist - hw - T.digFrom - (bent ? 18 : 0)) / 24, 0, 1) : 0; // 曲がった穴では、指のずれを大目に見る
+    const inn = tip.on && deep && rod.y > gate + 6 && clenchT >= T.shut, hw = half(rod.y), dist = (want.x - cx(rod.y)) * rod.side, fork = inn && tool === 1 && dist < hw * .45 && has('fork'), onWax = inn && !fork && dist < hw * (bent ? .15 : .42), intoWall = inn ? clamp((dist - hw - T.digFrom - (bent ? 18 : 0)) / 24, 0, 1) : 0; // 曲がった穴では、指のずれを大目に見る
     const quick = clamp((fv - T.painFrom) / 400, 0, 1.6);
     if (inn && !onWax && tool !== 4 && (quick > 0 || intoWall > 0)) { hurting = true; pain += dt * (quick * T.pain + intoWall * T.dig * smooth(10, 60, fv)); }
     if (inn) rod.tr += fv * dt;
-    if (tool === 4) { if (inn) swab(dt); } else if (tool === 3) { if (inn) { fv = 0; pinch(dt, f, lim); } } else if (onWax && fv > 40) { // 塊そのものをこすると、削れて崩れやすくなる
+    if (fork) { scr = split(dt); }
+    else if (tool === 4) { if (inn) swab(dt); } else if (tool === 3) { if (inn) { fv = 0; pinch(dt, f, lim); } } else if (onWax && fv > 40) { // 塊そのものをこすると、削れて崩れやすくなる
       let j = head; for (let i = head; i <= tailOf(head); i++) if (Math.abs(node[i].y - rod.y) < Math.abs(node[j].y - rod.y)) j = i;
       const k = clamp(fv / 260, .3, 1.6), n = node[j]; n.w = Math.max(n.w0 * .66, n.w - dt * T.rubThin * k); if (j < N - 1 && !link[j].cut) hurt(j, dt * T.rubCrack * k); rubT += dt * k; for (const e of [frontier(-1), frontier(1)]) if (e && node[e.i].y < far && Math.abs(node[e.i].y - rod.y) < 60) { e.hp -= dt * k * (e.goo && !tornN ? .03 : e.strong ? .12 : .3); if (e.hp <= 0) { e.dug = true; freeStick(e, false); } } // 削れながら、少しずつは緩む
       if (rod.tr > 13) { rod.tr = 0; crumb(tip.x, tip.y, 3, 70, n.wet); snd.poro(); } if (rubT > .5 && hintT <= 0) { rubT = -2; say('塊が崩れていく。壁との境目をこする', 2.4); }
@@ -553,16 +880,16 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
     if (!f || lim - rod.y >= 44 || !inn) rod.near = false;
     if (tip.on && deep && clenchT >= T.shut && over > 40 && hintT <= 0 && (!f || node[f.i].y > far)) say('ここから奥は届かない。吸引で引いてみる', 3);
     if (pain >= 1) flinch(rod.y, rod.side);
-    const inC = smooth(236, 262, rod.y), lane = onWax ? Math.max(dist, hw * .1) : hw - 6 + intoWall * 15, gx = rod.y > gate + 4 && head >= 0 ? cx(rod.y) + rod.side * lane : cx(rod.y) + clamp(want.x - cx(rod.y), -hw + 9, hw - 9);
+    const inC = smooth(236, 262, rod.y), lane = fork ? 0 : onWax ? Math.max(dist, hw * .1) : hw - 6 + intoWall * 15, gx = rod.y > gate + 4 && head >= 0 ? cx(rod.y) + rod.side * lane : cx(rod.y) + clamp(want.x - cx(rod.y), -hw + 9, hw - 9);
     tip.x += (lerp(want.x, gx, inC) - tip.x) * Math.min(1, dt * 30); tip.y = rod.y;
-  } else if (grab < 0) {
+  } else if (grab < 0 || peg && tool !== 2) {
     const ty = inX && head >= 0 && node[head].y > 200 ? Math.min(want.y, hy) : Math.min(want.y, END - 14), inC = smooth(236, 262, ty), hw = half(ty) - 14;
     tip.x += (lerp(want.x, cx(ty) + clamp(want.x - cx(ty), -hw, hw), inC) - tip.x) * Math.min(1, dt * 34); tip.y += (ty - tip.y) * Math.min(1, dt * 34);
   } else { tip.x = node[grab].x; tip.y = node[grab].y - 16; }
   if (!hurting) pain = Math.max(0, pain - dt * T.calmDown);
   snd.loop('scrape', tool === 1 ? scr * .3 : 0, eff > .6 ? 2700 : 800);
   if (tool === 0 && tip.on && phase === 'play' && tank <= 0) dry(); else if (tool === 0 && tip.on && phase === 'play') { tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; drops.push({ x: tip.x, y: tip.y + 8, vy: 40, run: 0 }); tank--; } }
-  if ((tool === 2 || tongs) && tip.on && grab < 0 && head >= 0 && phase === 'play' && Math.hypot(tip.x - node[head].x, tip.y - node[head].y + 16) < 34) { grab = head; slipT = 0; cork = 0; { const b = P.belly.find(b => b >= head && b <= tailOf(head) && node[b].y >= NECK); popped = !bent && b === undefined; if (b !== undefined) BELLY = b; } if (bent && !told.lean) { told.lean = 1; say('左右にずらすと、引く向きが変わる', 3.4); } snd.grip(); spark(node[head].x, node[head].y - 10, 5, 60); buzz(8); }
+  if ((tool === 2 || tongs) && tip.on && grab < 0 && head >= 0 && phase === 'play' && Math.hypot(tip.x - node[head].x, tip.y - node[head].y + 16) < 34) { grab = head; off = { x: 0, y: 0 }; slipT = 0; cork = 0; { const b = P.belly.find(b => b >= head && b <= tailOf(head) && node[b].y >= NECK); popped = !bent && b === undefined; if (b !== undefined) BELLY = b; } if (bent && !told.lean) { told.lean = 1; say('左右にずらすと、引く向きが変わる', 3.4); } snd.grip(); spark(node[head].x, node[head].y - 10, 5, 60); buzz(8); }
   snd.loop('suck', tool === 2 && tip.on && phase === 'play' ? .16 + tension * .12 : 0, 380 + tension * 620);
   const sp = grab >= 0 ? Math.abs(node[grab].vy) : 0; snd.loop('slide', clamp(sp / 500, 0, 1) * .75, 420 + sp * 1.3);
   if (tension > .3 && sp < 140 && Math.random() < dt * 34 * tension) { snd.tick(.25 + tension * .5); }
@@ -574,8 +901,8 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
       if (d.y > END - 12) { d.dead = 1; spark(d.x, END - 12, 3, 40, '#a9ecff'); }
       if (head >= 0 && inn && (bent ? d.y > Math.max(node[head].y - 14, MOUTH - 4) : d.y > node[head].y - 14 && node[head].y > 236)) { const l = frontier(-1), r = frontier(1); d.run = l && (!r || l.i < r.i - 1) ? 1 : r && (!l || r.i < l.i - 1) ? -1 : Math.random() < .5 ? -1 : 1; if (d.run > 0 && !r && l) d.run = -1; if (mat || bent) { const o = d.x - (bent ? cx(d.y) : node[head].x); d.run = Math.abs(o) < 4 ? (flip = -flip) : Math.sign(o); d.at = head; } snd.drop(); if (!mat && !bent) node[head].wet += T.drop * .35; }
     } else {
-      const f = frontier(d.run), goal = f && !node[f.i].gone ? node[f.i].y - 6 : node[tailOf(head < 0 ? 0 : head)].y; d.y += 330 * dt; if (mat) while (d.at  < N && node[d.at ].y < Math.min(d.y, goal)) { const n = node[d.at ++], k = d.run < 0 ? 0 : 1; if (!n.gone && n.sk?.[k] === 'dry') n.ws [k] += T.drop * T.pass; } d.x = cx(d.y) + d.run * (half(d.y) - 4);
-      if (d.y >= goal || head < 0) { d.dead = 1; if (head >= 0) { const at = f ? f.i : tailOf(head); for (const [o, a] of [[-2, .25], [-1, .55], [0, 1], [1, .7], [2, .4], [3, .2]]) { const n = node[at + o]; if (!n || n.gone) continue; if (!n.sk) n.wet += T.drop * a; else { const k = d.run < 0 ? 0 : 1; if (n.sk [k] === 'goo') n.ws [k] += T.drop * a; else if (o >= 0) n.ws [k] += T.drop * a * (o ? T.splash * (node[at].sk?.[k] === 'goo' ? .5 : 1) : T.soak); } } } }
+      const f = frontier(d.run), goal = f && !node[f.i].gone ? node[f.i].y - 6 : node[tailOf(head < 0 ? 0 : head)].y; d.y += 330 * dt; if (mat) while (d.at  < N && node[d.at ].y < Math.min(d.y, goal)) { const n = node[d.at ++], k = d.run < 0 ? 0 : 1; if (!n.gone && n.sk?.[k] === 'dry') n.ws [k] += T.drop * T.pass; if (!n.gone && n.sk?.[k] === 'puff' && n.ws [k] < T.full) { n.ws [k] += T.drink; d.dead = 1; snd.necha(); if (!told.puff) { told.puff = 1; say('液を吸って、ふくらんだ', 3); } break; } } if (d.dead) continue; d.x = cx(d.y) + d.run * (half(d.y) - 4);
+      if (d.y >= goal || head < 0) { d.dead = 1; if (head >= 0) { const at = f ? f.i : tailOf(head), foam = has('foam'), D = T.drop * (foam ? GEAR.first : 1); if (foam) { const q = froth.find(q => q.side === d.run && Math.abs(q.i - at) < 2); if (q) q.d = Math.min(GEAR.bubbleMax + q.t, q.d + GEAR.bubble); else froth.push({ i: at, side: d.run, t: 0, d: GEAR.bubble }); } for (const [o, a] of [[-2, .25], [-1, .55], [0, 1], [1, .7], [2, .4], [3, .2]]) { const n = node[at + o]; if (!n || n.gone) continue; if (!n.sk) n.wet += D * a; else { const k = d.run < 0 ? 0 : 1; if (n.sk [k] === 'goo') n.ws [k] += D * a; else if (n.sk [k] === 'puff') n.ws [k] += T.drink * a; else if (o >= 0) n.ws [k] += D * a * (o ? T.splash * (node[at].sk?.[k] === 'goo' ? .5 : 1) : T.soak); } } } }
     }
   }
   drops = drops.filter(d => !d.dead);
@@ -586,33 +913,35 @@ const slowStep = (dt        ) => { // 60Hz で足りるもの
     if (low < MOUTH - 14) { if (!outT) { outT = .001; snd.out(); const n = node[z]; spark(n.x, n.y, 14, 190); rings.push({ x: cx(MOUTH), y: MOUTH, t: 0, d: .5, r: 90 }); if (headOfRest(z) < 0) say(tornN ? 'ぜんぶ取れた' : 'まるごと抜けた', 3); else say('抜けた。まだ奥に残っている', 3); }
       outT += dt; if (outT > 1.7) letGo(); }
   }
-  // 粉、光、輪
-  for (const b of bits) { b.t += dt; b.vy += 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.s * dt; b.vx *= .985;
-    if (b.y > 236) { const h = half(b.y) - 3, c = cx(b.y); if (Math.abs(b.x - c) > h) { if (b.y < 262 && Math.abs(b.x - c) > h + 24) { b.y = 236; b.vy *= -.25; b.vx *= .6; b.s *= .5; } else { b.x = c + Math.sign(b.x - c) * h; b.vx *= -.3; } } if (b.y > END - 2 - b.k * 12) { b.y = END - 2 - b.k * 12; b.vy *= -.2; b.vx *= .7; b.s = 0; } }
-    if (tool === 2 && tip.on && grab < 0) { const dx = tip.x - b.x, dy = tip.y - b.y, d = Math.hypot(dx, dy); if (d < 80) { b.vx += dx / d * 3600 * dt; b.vy += dy / d * 3600 * dt; if (d < 14) { b.t = 99; snd.tick(1.5); } } } }
-  bits = bits.filter(b => b.t < 5);
-  for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .95; if (!s.bub) s.vy = s.vy * .95 + 60 * dt; } sparks = sparks.filter(s => s.t < s.d);
-  for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.d);
-  puffV += ((grab >= 0 && !popped && node[BELLY].y < NECK + 62 ? tension * 5 : 0) * 420 - puff * 420 - puffV * 9) * dt; puff += puffV * dt; shake *= Math.exp(-dt * 9); glow *= Math.exp(-dt * 1.6);
+  motes(dt); shake *= Math.exp(-dt * 9); glow *= Math.exp(-dt * 1.6);
+  puffV += ((grab >= 0 && !popped && node[BELLY].y < NECK + 62 ? tension * 5 : 0) * 420 - puff * 420 - puffV * 9) * dt; puff += puffV * dt;
   // カメラと明かり
   let ct = 0; if (grab >= 0) ct = outT ? (camOut ??= cam - 30) : Math.min(0, node[grab].y - 250); else if (head >= 0) ct = Math.min(0, node[head].y - 180);
   const want2 = phase === 'play' ? ct : 64; cam += (want2 - cam) * Math.min(1, dt * (grab >= 0 ? 7 : 4));
   const deepest = head < 0 ? END + 60 : node[head].y > MOUTH ? Math.max(frontier(-1) ? node[frontier(-1) .i].y0 : reach(), frontier(1) ? node[frontier(1) .i].y0 : reach()) + (mat ? 74 : 44) : END;
   if (bent || carry('light')) lit = END - 82; else lit += (Math.min(deepest, head < 0 ? END + 80 : END - 82) - lit) * Math.min(1, dt * 3);
 };
+const motes = (dt        ) => { // 粉、光、輪
+  for (const b of bits) { b.t += dt; b.vy += 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.s * dt; b.vx *= .985;
+    if (b.y > 236) { const h = half(b.y) - 3, c = cx(b.y); if (Math.abs(b.x - c) > h) { if (b.y < 262 && Math.abs(b.x - c) > h + 24) { b.y = 236; b.vy *= -.25; b.vx *= .6; b.s *= .5; } else { b.x = c + Math.sign(b.x - c) * h; b.vx *= -.3; } } if (b.y > END - 2 - b.k * 12) { b.y = END - 2 - b.k * 12; b.vy *= -.2; b.vx *= .7; b.s = 0; } }
+    if (tool === 2 && tip.on && grab < 0) { const dx = tip.x - b.x, dy = tip.y - b.y, d = Math.hypot(dx, dy); if (d < 80) { b.vx += dx / d * 3600 * dt; b.vy += dy / d * 3600 * dt; if (d < 14) { b.t = 99; snd.tick(1.5); } } } }
+  bits = bits.filter(b => b.t < 5);
+  for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .95; if (!s.bub) s.vy = s.vy * .95 + 60 * dt; } sparks = sparks.filter(s => s.t < s.d);
+  for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.d);
+};
 const headOfRest = (z        ) => { for (let i = z + 1; i < N; i++) if (!node[i].gone) return i; return -1; };
 const letGo = () => {
-  if (grab < 0) return; const a = grab, z = tailOf(a); grab = -1; tip.on = false;
+  if (grab < 0) return; const a = grab, z = tailOf(a); if (!peg || tool === 2) tip.on = false; grab = -1; peg = null; off = { x: 0, y: 0 };
   camOut = null; if (!outT) return; outT = 0;
   let len = 0; for (let i = a; i < z; i++) len += link[i].rest; const ns              = [];
   for (let i = a; i <= z; i++) { ns.push({ ...node[i], step: i < z ? link[i].rest : 0, link: link[i] }); node[i].gone = true; }
-  const c = ns[ns.length >> 1]; const lo = Math.min(...ns.map(n => (n.arc ?? 0) - n.w)), hi = Math.max(...ns.map(n => (n.arc ?? 0) + n.w)), size = sizeOf(ns), whole = a === 0 && z === N - 1;
+  const c = ns[ns.length >> 1]; const lo = Math.min(...ns.map(n => (n.arc ?? 0) - n.w)), hi = Math.max(...ns.map(n => (n.arc ?? 0) + n.w)), size = sizeOf(ns.map(n => ({ ...n, w: n.w - (n.fat ?? 0) }))), whole = a === 0 && z === N - 1;
   toTray({ kind: 'big', ns, len: len + 14, r: (hi - lo) / 2, sag: (lo + hi) / 2, area: size.area, mm: Math.round(size.len * MM), whole, grade: whole ? P.size ?? 0 : 0, type: P.kind }, OX + c.x * S, (c.y - cam) * S); if (headOf() < 0) { phase = 'end'; onDone(); }
 };
 
 // 断面の絵。上からの耳と同じ色で、大きな面だけで描く
 let S = 1, OX = 0;
-const near = () => Math.min(W / 390, (H - 112 * U) / 738), fit = () => { S = Math.min(W / 390, (H - 112 * U) / (END + 16)); OX = W / 2 - 195 * S; }; // near: ふつうの大きさのときの倍率。長い大物では、つきあたりまで見えるように引く
+const near0 = () => near(), near = () => Math.min(W / 390, (H - 112 * U) / 738), fit = () => { S = Math.min(W / 390, (H - 112 * U) / (END + 16)); OX = W / 2 - 195 * S; }; // near: ふつうの大きさのときの倍率。長い大物では、つきあたりまで見えるように引く
 const tube = (y        ) => 96 + 6 * Math.sin(y / 74) - 6 * Math.sin(230 / 74); // 通ってきた、空の穴
 const cavity = () => { // 奥の大物では、上に通ってきた穴が続く。最後の大物でなければ、下にも穴が続く
   const l       = [], r       = []; for (let y = deep ? -1100 : 214; y <= END; y += y < 200 ? 30 : 12) { const h = y < 230 && deep ? tube(y) : half(y) + (y < 236 ? (236 - y) * 1.6 : 0); l.push({ x: cx(y) - h, y }); r.push({ x: cx(y) + h, y }); }
@@ -623,26 +952,27 @@ const ground = () => {
   g.lineTo(204, 340); g.lineTo(224, 280); g.bezierCurveTo(250, 236, 272, 212, 306, 200); g.bezierCurveTo(340, 190, 380, 214, 440, 222); g.bezierCurveTo(660, 236, 1100, 290, 1800, 330); g.lineTo(1800, 1500); g.closePath();
 };
 const drawEar = () => {
-  const hot = clamp(sore * .5 + clench * .3, 0, 1), skin = (c        ) => mix(c, '#ff9a92', hot * .5); g.lineCap = 'round'; g.lineJoin = 'round'; if (!deep) {
-  g.fillStyle = '#5f484c'; g.fillRect(-1600, -2600, 3600, 3200); for (let i = -12; i < 16; i++) { const x = -300 + i * 92; g.beginPath(); g.moveTo(x + 340, -1700); g.bezierCurveTo(x + 160, -900, x - 20, -300, x - 160, 420); stroke(30, 'rgba(255,226,206,.07)'); } // 髪
+  const hot = clamp(sore * .5 + clench * .3, 0, 1), skin = (c        ) => mix(tint(c), '#ff9a92', hot * .5); g.lineCap = 'round'; g.lineJoin = 'round'; if (!deep) {
+  g.fillStyle = LEVELS[level - 1].look.hair; g.fillRect(-1600, -2600, 3600, 3200); for (let i = -12; i < 16; i++) { const x = -300 + i * 92; g.beginPath(); g.moveTo(x + 340, -1700); g.bezierCurveTo(x + 160, -900, x - 20, -300, x - 160, 420); stroke(30, 'rgba(255,226,206,.07)'); } // 髪
   const shell = (d        , c        ) => { g.beginPath(); g.moveTo(-6 + d, 330); g.bezierCurveTo(-26 + d, 236 - d * .3, -14 + d, 142 + d * .5, 46 + d * .7, 124 + d * .75); g.bezierCurveTo(84 + d * .4, 112 + d * .9, 96, 72 + d, 176, 62 + d); g.bezierCurveTo(292 - d * .4, 48 + d, 400 - d, 92 + d * .8, 404 - d, 206); g.lineTo(404 - d, 330); g.closePath(); g.fillStyle = c; g.fill(); };
   shell(-5, skin('#e9ac91')); shell(0, skin('#ffe0cc')); shell(30, skin('#fbbfa3')); // 耳の奥半分。左が耳たぶ、右が耳の上
   g.beginPath(); g.moveTo(74, 206); g.bezierCurveTo(84, 142, 150, 128, 214, 128); g.bezierCurveTo(276, 128, 312, 142, 324, 184); stroke(26, skin('#ffe0cc'));
-  const bowl = g.createRadialGradient(195, 246, 10, 195, 226, 116); bowl.addColorStop(0, '#8a625c'); bowl.addColorStop(.62, '#c08a78'); bowl.addColorStop(1, skin('#f0b096')); g.beginPath(); g.moveTo(78, 330); g.bezierCurveTo(74, 206, 126, 158, 200, 156); g.bezierCurveTo(276, 154, 318, 196, 322, 330); g.closePath(); g.fillStyle = bowl; g.fill();
+  const bowl = g.createRadialGradient(195, 246, 10, 195, 226, 116); bowl.addColorStop(0, deepTint('#8a625c')); bowl.addColorStop(.62, deepTint('#c08a78')); bowl.addColorStop(1, skin('#f0b096')); g.beginPath(); g.moveTo(78, 330); g.bezierCurveTo(74, 206, 126, 158, 200, 156); g.bezierCurveTo(276, 154, 318, 196, 322, 330); g.closePath(); g.fillStyle = bowl; g.fill();
   if (glow > .02) { const q = g.createRadialGradient(195, 230, 10, 195, 200, 190); q.addColorStop(0, `rgba(255,236,190,${glow * .5})`); q.addColorStop(1, 'rgba(255,236,190,0)'); g.fillStyle = q; g.fillRect(0, 10, 390, 260); } }
   g.save(); ground(); const face = g.createLinearGradient(0, 180, 0, 900); face.addColorStop(0, skin('#fcc3a7')); face.addColorStop(1, skin('#eda58c')); g.fillStyle = face; g.fill(); g.clip(); // 切り口
   const pts = cavity(); ground(); stroke(22, skin('#ffe0cc'));
-  for (const [w, c] of [[190, 'rgba(255,222,200,.22)'], [110, 'rgba(255,224,204,.34)']]                      ) { loopPath(pts); stroke(w, c); } loopPath(pts); stroke(26, mix('#fff0e2', '#ff8f88', clamp(sore * .75 + pain * .25, 0, 1) * .8));
+  for (const [w, c] of [[190, 'rgba(255,222,200,.22)'], [110, 'rgba(255,224,204,.34)']]                      ) { loopPath(pts); stroke(w, c); } loopPath(pts); stroke(26, mix(tint('#fff0e2'), '#ff8f88', clamp(sore * .75 + pain * .25, 0, 1) * .8));
   const blush = (y        , side        , a        , r        ) => { const x = cx(y) + side * (half(y) + 6), q = g.createRadialGradient(x, y, 3, x, y, r); q.addColorStop(0, `rgba(255,96,100,${a})`); q.addColorStop(.45, `rgba(255,112,112,${a * .55})`); q.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
   for (const k of reds) blush(k.y, k.side, k.a * .8, 82); if (caught && tension > .2) blush(caught.y, caught.side, .25 + caught.bend * .6, 46 + caught.bend * 30); if (pain > .02) blush(rod.y, rod.side, clamp(pain * 1.1, 0, 1), 34 + pain * 52); g.restore();
-  if (deep) { const up = g.createLinearGradient(0, -420, 0, 240); up.addColorStop(0, '#d9a08a'); up.addColorStop(1, '#a8786a'); loopPath(pts); g.fillStyle = up; g.fill(); }
-  const hole = g.createLinearGradient(0, 214, 0, END); hole.addColorStop(0, deep ? 'rgba(168,120,106,0)' : 'rgba(150,104,94,0)'); hole.addColorStop(.1, '#a8786a'); hole.addColorStop(.45, '#74514e'); hole.addColorStop(1, '#4d383d'); loopPath(pts); g.fillStyle = hole; g.fill();
+  if (deep) { const up = g.createLinearGradient(0, -420, 0, 240); up.addColorStop(0, deepTint('#d9a08a')); up.addColorStop(1, deepTint('#a8786a')); loopPath(pts); g.fillStyle = up; g.fill(); }
+  const hole = g.createLinearGradient(0, 214, 0, END); hole.addColorStop(0, deep ? 'rgba(168,120,106,0)' : 'rgba(150,104,94,0)'); hole.addColorStop(.1, deepTint('#a8786a')); hole.addColorStop(.45, deepTint('#74514e')); hole.addColorStop(1, deepTint('#4d383d')); loopPath(pts); g.fillStyle = hole; g.fill();
   g.save(); loopPath(pts); g.clip(); // 筒の丸み。右の壁が光を受け、左は陰になる
   for (const d of [-1, 1]) for (const [o, w, c] of (d < 0 ? [[2, 34, 'rgba(46,28,34,.2)'], [0, 14, 'rgba(46,28,34,.2)']] : [[8, 30, 'rgba(255,214,186,.13)'], [2, 12, 'rgba(255,224,200,.2)']])                              ) { const q       = []; for (let y = deep ? -1100 : 246; y <= END + 10; y += y < 200 ? 30 : 12) q.push({ x: cx(y) + d * ((y < 230 ? tube(y) : half(y)) - o), y }); g.lineCap = 'butt'; g.beginPath(); curve(q); stroke(w, c); }
-  if (!last) { g.restore(); return; } const e = clamp((lit - END + 82) / 120, 0, 1), c = cx(END); g.beginPath(); g.ellipse(c, END + 14, half(END) + 6, 18, 0, 0, TAU); g.fillStyle = '#d3a596'; g.globalAlpha = .3 + .5 * e; g.fill(); g.globalAlpha = 1; g.restore(); // つきあたり
+  if (!last) { g.restore(); return; } const e = clamp((lit - END + 82) / 120, 0, 1), c = cx(END); g.beginPath(); g.ellipse(c, END + 14, half(END) + 6, 18, 0, 0, TAU); g.fillStyle = deepTint('#d3a596'); g.globalAlpha = .3 + .5 * e; g.fill(); g.globalAlpha = 1; g.restore(); // つきあたり
 };
 
 const SKIN                             = { // [地, 明るい面, 陰, ふち]。それぞれ乾いているとき、ぬれているとき
+  puff: [['#e8dccb', '#9fd3d0'], ['#fbf4e6', '#dcf5f0'], ['#c4b096', '#5fa6a8'], ['#8d7657', '#3f7f85']], // ふくらむ所。穴だらけで、吸うと水色にすける
   a: [['#d99a42', '#c9802c'], ['#eec06c', '#e4a446'], ['#b87b35', '#9c5f22'], ['#a9702f', '#8f561f']],
   b: [['#e3b25e', '#cf9038'], ['#f6d592', '#e9b558'], ['#c48f40', '#a86f26'], ['#b37f36', '#97611f']],
   dry: [['#ecd096', '#c9ae72'], ['#fbe9bd', '#dcc48a'], ['#cda765', '#a58648'], ['#b98f4e', '#8c6c38']],
@@ -684,7 +1014,7 @@ const drawWax = (ns           , links           ) => { // ns: 上から下への
     if (ns[0].roll) { // 薄い板を巻いた合わせ目。長いほうへ1本と、先に見える巻き
       const line = (u        , w        , c        ) => { g.beginPath(); curve(C.map((c, i) => ({ x: c.x + c.nx * c.w * (u + .08 * Math.sin(i * .5)), y: c.y + c.ny * c.w * (u + .08 * Math.sin(i * .5)) }))); g.lineCap = 'round'; stroke(w, c); }; line(-.14, 9, SKIN[ns[0].tone][2][0]); line(-.07, 5, SKIN[ns[0].tone][1][0]); }
     if (ns[0].gloss) { const c0 = C.length > 6 ? C.slice(1, Math.ceil(C.length * .62)) : C; if (c0.length > 2) { g.beginPath(); curve(c0.map(c => ({ x: c.x + c.nx * c.w * .56, y: c.y + c.ny * c.w * .56 }))); g.lineCap = 'round'; stroke(6, `rgba(255,246,214,${.55 * ns[0].gloss})`); } }
-    C.forEach((c, j) => { const p = ns[c.i]; for (const m of p.mark) { if (m.k < (p.sk ? .84 : .94)) continue; const sd = m.u > 0 ? -1 : 1, kind = K2(p, sd); if (kind === 'goo') continue; // 明るい面を少しだけ散らす。ぬれると艶
+    C.forEach((c, j) => { const p = ns[c.i]; for (const m of p.mark) { if (m.k < (K2(p, m.u > 0 ? -1 : 1) === 'puff' ? .3 : p.sk ? .84 : .94)) continue; const sd = m.u > 0 ? -1 : 1, kind = K2(p, sd); if (kind === 'goo') continue; if (kind === 'puff') { g.beginPath(); g.ellipse(c.x + c.nx * c.w * m.u * .8 + c.tx * GAP * m.v, c.y + c.ny * c.w * m.u * .8 + c.ty * GAP * m.v, 2.5 + m.r * .7, 2 + m.r * .55, m.a, 0, TAU); g.globalAlpha = .75; g.fillStyle = SKIN.puff[W2(p, sd) > .3 ? 1 : 2][W2(p, sd) > .3 ? 1 : 0]; g.fill(); g.globalAlpha = 1; continue; } // 明るい面を少しだけ散らす。ぬれると艶
       const x = c.x + c.nx * c.w * m.u * .8 + c.tx * GAP * m.v, y = c.y + c.ny * c.w * m.u * .8 + c.ty * GAP * m.v, r = (3 + m.r) * (.8 + c.w / 70); g.save(); g.translate(x, y); g.rotate(m.a); g.beginPath(); g.moveTo(-r, -r * .3); g.lineTo(-r * .2, -r * .7); g.lineTo(r, -r * .2); g.lineTo(r * .5, r * .6); g.lineTo(-r * .6, r * .5); g.closePath(); g.globalAlpha = .4 * (1 - W2(p, sd) * .7); g.fillStyle = SKIN[kind || p.tone][1][0]; g.fill(); g.restore(); g.globalAlpha = 1; } });
     for (const [v, sd] of ns[0].sk ? [[.6, -1], [-.34, 1]] : [[.6, -1]]) { let run       = [], sum = 0; const flush = () => { if (run.length > 2) { g.beginPath(); curve(run); g.lineCap = 'round'; stroke(lerp(2.5, 6.5, clamp(C[C.length >> 1].w / 60, 0, 1)), `rgba(255,241,200,${sum / run.length * .7})`); } run = []; sum = 0; }; // ねばる所と、ぬれた所のつや。途切れさせず1本で引く
       C.forEach((c, j) => { const p = ns[c.i], kind = K2(p, sd), wv = W2(p, sd), sh = kind === 'goo' ? .62 + wv * .38 : kind ? 0 : wv; if (sh > .1 && j < C.length - 1) { run.push({ x: c.x + c.nx * c.w * v, y: c.y + c.ny * c.w * v }); sum += sh; if (c.i % 7 === 5 && run.length > 3) flush(); } else flush(); }); flush(); }
@@ -709,21 +1039,37 @@ const drawDark = () => { // 奥は暗くて見えない
   const pts = cavity(); g.save(); loopPath(pts); g.clip(); const y = last ? lit : Math.min(lit, END - 6), d = g.createLinearGradient(0, y - 70, 0, y + 70), see = bent ? .4 : mat ? .72 : 1; d.addColorStop(0, 'rgba(48,32,38,0)'); d.addColorStop(.55, `rgba(48,32,38,${.7 * see})`); d.addColorStop(1, `rgba(48,32,38,${.88 * see})`); g.fillStyle = d; g.fillRect(0, y - 70, 390, 1100); // 材質が2つあるものは、先を読めるように少し透かす
   if (glow > .02) { const q = g.createLinearGradient(0, 240, 0, 760); q.addColorStop(0, 'rgba(255,226,160,0)'); q.addColorStop(.2, `rgba(255,226,160,${glow * .2})`); q.addColorStop(1, 'rgba(255,226,160,0)'); g.fillStyle = q; g.fillRect(0, 230, 390, 540); } g.restore();
 };
+const drawSee = () => { // 耳のライト: 塊が透けて、残っているくっつき、割れやすい所、こぶが通れるかが見える
+  g.lineCap = g.lineJoin = 'round';
+  for (let i = 0; i < N - 1; i++) { const l = link[i], a = node[i], b = node[i + 1]; if (l.cut || a.gone || a.y < MOUTH) continue; const wet = (a.wet + b.wet) / 2, k = Math.max(smooth(.85, .4, l.str / (mat || bent ? T.flat : 1)), smooth(.5, 1, l.pull ?? 0), l.bend, bent ? smooth(.35, .8, wet) * .7 : 0); if (k < .08) continue; // ひび: いま割れやすい所
+    const w = (widthAt(a) + widthAt(b)) / 2 * .82, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; g.beginPath(); for (let q = 0; q <= 6; q++) g.lineTo(x + w * (q / 3 - 1), y + (q % 2 ? 5 : -5)); stroke(7, `rgba(92,20,28,${k * .6})`); stroke(3.2, `rgba(255,120,104,${k})`); }
+  for (const s of stick) { const n = node[s.i]; if (s.hp <= 0 || n.gone) continue; const e = edge(s.i, s.side), r = s.strong ? 9 : 7, x = e.x - s.side * 3; g.beginPath(); g.arc(x, e.y, r, 0, TAU); stroke(6, 'rgba(48,26,34,.75)'); g.beginPath(); g.arc(x, e.y, r, -TAU / 4, -TAU / 4 + TAU * clamp(s.hp, .04, 1)); stroke(3.4, s.goo ? '#ff9d3c' : s.strong ? '#ff7a6b' : '#ffe08a'); } // 輪: くっつき。外れるほど短くなる
+  for (const k of humps) { const n = node[k.i]; if (k.done || n.gone) continue; const ok = !loaded(k) || squash(k, grab >= 0 ? lean : -k.side) <= brace(k, link[k.i < Math.min(15, N - 3) ? k.i : k.i - 1]), u = node[Math.max(0, k.i - 1)], v = node[Math.min(N - 1, k.i + 1)], m = Math.hypot(v.x - u.x, v.y - u.y) || 1, w = k.side * (widthAt(n) - 5), x = n.x + (v.y - u.y) / m * w, y = n.y - (v.x - u.x) / m * w, wy = k.y, wx = cx(wy) + k.side * (half(wy) + 4); g.beginPath(); g.arc(x, y, 19, 0, TAU); stroke(7, 'rgba(48,26,34,.7)'); stroke(4, ok ? '#7fe6d2' : '#ff7a6b'); g.beginPath(); g.moveTo(wx, wy - 9); g.lineTo(wx - k.side * 13, wy); g.lineTo(wx, wy + 9); g.closePath(); g.fillStyle = '#ffe08a'; g.fill(); } // こぶの輪: いまの隙間で通れるか。引いているあいだは、いまの向きで。三角: 当たる出っぱり
+  if (!told.see) { told.see = 1; say(humps.length ? '透けて見える。こぶの輪が青緑なら、通せる' : '透けて見える。輪はくっつき、ひびは割れやすい所', 4); }
+};
 const stem = (x        , y        ) => { // 道具の柄。穴の口を通って上へ
   if (bent && y > MOUTH + 40) { const o = x - cx(y), P = [{ x, y }]; for (let q = y - 36; q > MOUTH + 14; q -= 36) P.push({ x: cx(q) + o * lerp(.95, .75, clamp((y - q) / 200, 0, 1)), y: q }); const m = cx(MOUTH) + o * .5; return [...P, { x: m, y: MOUTH }, { x: m + 26, y: MOUTH - 260 }, { x: m + 70, y: MOUTH - 900 }]; } // 曲がった穴にそって曲がる
   const mx = clamp(lerp(x, 195, .35), cx(MOUTH) - 46, cx(MOUTH) + 46); return y > MOUTH ? [{ x, y }, { x: lerp(x, cx(y - 50), .75), y: Math.max(y - 60, MOUTH + 6) }, { x: mx, y: MOUTH }, { x: mx + 26, y: MOUTH - 260 }, { x: mx + 70, y: MOUTH - 900 }] : [{ x, y }, { x: x + 10, y: y - 100 }, { x: x + 34, y: y - 300 }, { x: x + 90, y: y - 900 }];
 };
+const drawHeld = () => { // 手を離しても引いている吸盤
+  const q = { ...tip }, t = tool; tip.x = node[grab].x; tip.y = node[grab].y - 16; tool = 2; drawTool(); tip.x = q.x; tip.y = q.y; tool = t;
+};
+const drawFroth = () => { for (const f of froth) { const n = node[f.i], k = Math.min(1, f.t * 3) * clamp((f.d - f.t) * 2, 0, 1), r = 1 + Math.min(2, f.t); for (let j = 0; j < 14; j++) { const y = n.y + (j / 13 - .5) * GAP * 2 * r, a = half(y), w = 4 + (j * 7 % 5) + (calm ? 0 : Math.sin(clock * 5 + j * 2.1)), x = cx(y) + f.side * (a - 4 - j * 5 % 9); g.beginPath(); g.arc(x, y, Math.max(.5, w * k), 0, TAU); g.fillStyle = 'rgba(236,251,255,.82)'; g.fill(); stroke(1.2, 'rgba(120,190,212,.7)'); } } };
 const drawTool = () => {
+  if (tool === 1 && has('motor') && tip.on && !calm) { g.save(); g.translate(Math.sin(clock * 95) * 1.3, Math.cos(clock * 81) * 1.1); drawPick(); g.restore(); } else drawPick();
+};
+const drawPick = () => {
+  if (both) { g.lineCap = 'round'; g.lineJoin = 'round'; for (const d of [-1, 1]) { const x = cx(tip.y) + d * (half(tip.y) - 8), P = stem(x, tip.y); for (const [w, c] of [[8, '#8a5a2a'], [5, '#ecc680']]                      ) { g.beginPath(); curve(P); stroke(w, c); } g.beginPath(); g.ellipse(x, tip.y, 6, 8, 0, 0, TAU); g.fillStyle = '#f3cd85'; g.fill(); stroke(2.4, '#8a5a2a'); } return; }
   const { x, y } = tip, P = stem(x, y); if (tool === 3) { const gap = grab >= 0 || tip.on ? 5 : 8; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [d, c] of [[1, '#8fc7c9'], [-1, '#cdeeea']]                      ) for (const [w, col] of [[9, '#3a6f78'], [5.5, c]]                      ) { g.beginPath(); curve(P.map((p, k) => ({ x: p.x + d * (k ? gap + 2 : gap), y: p.y + (k ? 0 : grab >= 0 ? 16 : 5) }))); stroke(w, col); } return; } g.lineCap = 'round'; g.lineJoin = 'round'; const line = (w        , c        , o = 0) => { g.beginPath(); curve(P.map(p => ({ x: p.x + o, y: p.y }))); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
   if (tool === 1) {
-    const d = y > (node[Math.max(0, headOf())].y - 16) ? rod.side : -1; line(9, '#8a5a2a'); line(6, '#ecc680'); line(2, '#fbe5b4', -1);
+    const d = alt || y > (node[Math.max(0, headOf())].y - 16) ? rod.side : -1; line(9, '#8a5a2a'); line(6, '#ecc680'); line(2, '#fbe5b4', -1);
     g.save(); g.translate(x, y); g.beginPath(); g.moveTo(-3, -16); g.quadraticCurveTo(-3, -2, d * 5, 5); g.quadraticCurveTo(d * 11, 7, d * 8, 0); g.quadraticCurveTo(4, -4, 4, -16); g.closePath(); g.lineWidth = 3; g.strokeStyle = '#8a5a2a'; g.stroke(); g.fillStyle = '#f3cd85'; g.fill(); g.restore();
   } else if (tool === 0) {
     line(20, 'rgba(8,50,64,.55)'); line(15, 'rgba(205,240,247,.45)'); line(9, 'rgba(76,190,224,.85)'); line(3, 'rgba(255,255,255,.75)', -5);
     g.beginPath(); g.moveTo(x - 7, y - 14); g.lineTo(x - 2.5, y + 5); g.lineTo(x + 2.5, y + 5); g.lineTo(x + 7, y - 14); g.closePath(); g.fillStyle = '#d6f3f8'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#2b7f95'; g.stroke();
     if (tip.on && tank > 0) { g.beginPath(); g.arc(x, y + 9, 2 + 3 * (1 - (tip.dt ?? 0) / .2), 0, TAU); g.fillStyle = '#7fdcf5'; g.fill(); }
   } else if (tool === 4) { // 綿棒。吸うほど、先が水の色になる
-    line(7, '#6f9aa0'); line(4.5, '#e8f6f4'); g.beginPath(); g.ellipse(x, y - 7, 8, 14, 0, 0, TAU); g.fillStyle = mix('#fffdf8', '#a9dcec', clamp(soaked / SWAB.back, 0, 1)); g.fill(); stroke(2.4, '#a9b9b8');
+    line(7, '#6f9aa0'); line(4.5, '#e8f6f4'); g.beginPath(); g.ellipse(x, y - 7, 8, 14, 0, 0, TAU); g.fillStyle = mix('#fffdf8', '#a9dcec', clamp(soaked / SWAB.load, 0, 1)); g.fill(); stroke(2.4, '#a9b9b8');
   } else {
     if (grab >= 0) { P[0] = { x, y }; const k = tension * 5; P[1].x += Math.sin(clock * 60) * k * .4; }
     line(17, '#1c5a60'); line(12, '#3fbdb6'); line(3, '#a9f0e6', -3); const w = grab >= 0 ? 23 + tension * 3 : 18, h = grab >= 0 ? 15 - tension * 4 : 17;
@@ -732,7 +1078,7 @@ const drawTool = () => {
   }
 };
 const drawLean = () => { // 曲がり角: いま引いている向き
-  if (!bent || grab < 0 || outT) return; const { x, y } = tip; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (!bent || grab < 0 || outT) return; const x = node[grab].x, y = node[grab].y - 16; g.lineCap = 'round'; g.lineJoin = 'round';
   for (const d of [-1, 1]) { const on = smooth(.2, .75, lean * d), X = x + d * (50 + on * 10); for (const [w, c] of [[11, `rgba(60,16,30,${.35 + on * .5})`], [6, `rgba(255,243,223,${.38 + on * .62})`]]                      ) { g.beginPath(); g.moveTo(X - d * 6, y - 11); g.lineTo(X + d * 5, y); g.lineTo(X - d * 6, y + 11); stroke(w, c); } }
 };
 const drawGuide = () => { // 最初の一手だけ、触る場所を示す
@@ -747,22 +1093,86 @@ const drawFx = () => {
   if (clenchT < .75) { const k = Math.min(1, clenchT / .1), a = 1 - smooth(.5, .75, clenchT); g.save(); g.globalAlpha = a; g.translate(rod.side < 0 ? 86 : 312, 168 - clenchT * 14); g.rotate(rod.side * .14); g.scale(.6 + k * .45, .6 + k * .45); g.font = `400 34px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#a8404c'; g.strokeText('ビクッ', 0, 0); g.fillStyle = '#fff3df'; g.fillText('ビクッ', 0, 0); g.restore(); }
   for (const r of rings) { if (r.t < 0) continue; const k = r.t / r.d; g.beginPath(); g.arc(r.x, r.y, r.r * (1 - (1 - k) ** 3), 0, TAU); g.lineWidth = 12 * (1 - k); g.strokeStyle = `rgba(255,243,207,${(1 - k) * .8})`; g.stroke(); }
 };
-const draw = (quiet = false) => { // quiet: 切り替わりの途中。道具は描かない
+const draw = (quiet = false) => { if (own) { own.draw(quiet); return; } if (alt) { alt.draw(quiet); return; } // quiet: 切り替わりの途中。道具は描かない
   g.save(); const q = calm ? 0 : shake + (grab >= 0 && tension > .5 ? (tension - .5) * 3 : 0); g.translate(OX + (Math.random() - .5) * q, (Math.random() - .5) * q); g.scale(S, S); g.translate(0, -cam);
   drawEar(); reel.mark(BODY); const pieces = []; for (let i = 0; i < N;) { const z = tailOf(i); if (!node[i].gone) pieces.push([i, z]); i = z + 1; }
   drawStick(false); for (const [a, z] of pieces.reverse()) drawWax(node.slice(a, z + 1), link.slice(a, z + 1)); drawStick(true);
   for (const k of goo) { g.lineCap = 'round'; for (const o of [-6, 1, 7]) { g.beginPath(); g.moveTo(k.x0, k.y0 + o); g.quadraticCurveTo((k.x0 + tip.x) / 2, (k.y0 + tip.y) / 2 + 12 + o, tip.x, tip.y + o * .3); stroke(3.4 * (1 - k.t / .3), '#e09a3c'); } }
-  drawDark(); if (!quiet) { reel.mark(TOP); drawGuide(); if (tool & 1) drawTool(); drawFx(); if (!(tool & 1)) drawTool(); drawLean(); } g.restore();
+  if (carry('light')) drawSee(); else drawDark(); if (!quiet) { reel.mark(TOP); drawGuide(); if (tool & 1) drawTool(); drawFroth(); drawFx(); if (peg && grab >= 0) drawHeld(); if (!(tool & 1) && !(peg && tool === 2)) drawTool(); drawLean(); } g.restore();
 };
 const laid = (ns             , len        , sag = 0) => { let x = -len / 2 + 7; return ns.map((n, i) => { const o = { ...n, lay: 1, x, y: Math.sin(i * .45 + ns[0].bump[0]) * 6 + sag }; x += n.step; return o; }); }; // 取れたものを横に寝かせる
+// 知恵の輪: かみ合った2つ。上下にだけ動き、こぶどうしは穴の広い所でしかすれ違えない。当たったまま引き続けると、こぶの所で割れる
+const twin = (() => {
+  let hs         = [], held              = null, jam                                  = null, near = -1; // jam: 当たっている深さ、near: いちばん近い頭
+  const body = (h      ) => h.t.map((t, i) => { const k = h.teeth.find(k => k.i === i); return k ? t - 27 * smooth(.2, .9, k.soft) : t; }), low = (h      ) => h.y + (h.t.length - 1) * GAP, live = () => hs.filter(h => !h.gone);
+  const stuck = (h      ) => h.skin.some(s => s.hp > 0), bare = (y        ) => { let i = 1; while (i < HW.length - 1 && y > HW[i][0]) i++; return y <= HW[0][0] ? HW[0][1] : lerp(HW[i - 1][1], HW[i][1], smooth(HW[i - 1][0], HW[i][0], y)); };
+  const hit = (h      ) => { for (const o of live()) if (o !== h) { if (o.side !== h.side) { const y = clash(HW, h.y, body(h), o.y, body(o)); if (y >= 0) return { o, y }; } else if (h.y < o.y ? low(h) > o.y - 20 : low(o) > h.y - 20) return { o, y: h.y < o.y ? low(h) : h.y }; } return low(h) > END - 16 ? { o: null, y: END } : null; };
+  const nudge = (h      , by        )                                       => { const was = h.y; h.y += by; const c = hit(h); if (!c) return null; const o = c.o; if (o && !stuck(o)) { const w = o.y; o.y += by; if (!hit(o) && !hit(h)) { h.y -= by * (1 - T.tow); o.y -= by * (1 - T.tow); if (!hit(o) && !hit(h)) return null; h.y = was + by; o.y = w + by; return null; } o.y = w; } h.y = was; return c; }; // 当たっても、もう片方が動けるなら、連れて動く
+  const settle = () => { for (const h of hs) if (!h.gone) { const t = body(h); h.ns.forEach((n, i) => { const w = t[i] / 2, y = h.y + i * GAP; n.y = y; n.w = Math.max(6, w); n.x = cx(Math.max(y, 240)) + h.side * (Math.min(84, bare(Math.max(y, 262))) - w - 7) + (held === h && jam ? Math.sin(clock * 50 + i) * tension * 1.2 : 0); n.wet = h.teeth.find(k => k.i === i)?.soft ?? 0; }); } };
+  const crackUp = (h      , q                       ) => { // こぶの所で2つに割れる
+    const at = clamp(q.i, 1, h.t.length - 3), n = h.ns[q.i]; tornN++; tornAll++; crumb(n.x, n.y, 18, 170); snd.tear(0); snd.crack(); shake = 10; buzz([12, 30, 12]); held = null; jam = null; tip.on = false; h.t[q.i] -= 26; h.teeth = h.teeth.filter(k => k !== q); h.cut = true;
+    if (h.t.length > 4) { const b       = { ...h, y: h.y + (at + 1) * GAP, ns: h.ns.slice(at + 1), t: h.t.slice(at + 1), teeth: h.teeth.filter(k => k.i > at).map(k => ({ ...k, i: k.i - at - 1 })), skin: h.skin.filter(k => k.i > at).map(k => ({ ...k, i: k.i - at - 1 })) }; h.ns = h.ns.slice(0, at + 1); h.t = h.t.slice(0, at + 1); h.teeth = h.teeth.filter(k => k.i <= at); h.skin = h.skin.filter(k => k.i <= at); hs.push(b); }
+    say('こぶの所で割れた。残りも同じように抜ける', 3);
+  };
+  const skinOf = (side        ) => { let b                                                         = null; for (const h of live()) if (h.side === side) for (const s of h.skin) if (s.hp > 0) { const y = h.y + s.i * GAP; if (!b || y < b.y) b = { h, s, y }; } return b; };
+  const pointed = () => { let b = -1, d = 40; for (const h of live()) { const q = Math.hypot(tip.tx - h.ns[0].x, tip.ty - h.y + 16); if (q < d && !live().some(o => o !== h && o.side === h.side && o.y < h.y)) { d = q; b = hs.indexOf(h); } } return b; }; let aimed = false; // pointed: 指の所にある頭。同じ側の手前に残りがあれば、つまめない。aimed: 指を置いた直後
+  const letGo = () => { const h = held; held = null; jam = null; tension = 0; if (!h || !outT) { return; } outT = 0; camOut = null; h.gone = true; const w = h.ns.length, ns = h.ns.map((n, i) => ({ ...n, arc: 0, step: i < w - 1 ? GAP : 0, link: { rest: GAP, base: GAP, bend: 0, str: 1, tired: 0, cut: false, crack: 0, z: 0 } }))               ; ns.forEach(n => { n.x = 0; }); const size = sizeOf(ns);
+    const c = h.ns[w >> 1], whole = !h.cut; toTray({ kind: 'big', ns, len: (w - 1) * GAP + 14, r: 36, sag: 0, area: size.area, mm: Math.round(size.len * MM), whole, grade: 0, type: P.kind }, OX + c.x * S, (c.y - cam) * S); if (!live().length) { phase = 'end'; onDone(); } };
+  const run = (dt        ) => {
+    // ビクッと縮む、こする
+    clenchT += dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.a -= dt * .16) > 0); const raw = tip.on ? Math.abs(tip.ty - rod.ly) / dt * S / near0() : 0; rod.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); let scr = 0; eff = 0; jam = null;
+    if (tool === 1 || tool === 3 && !held && near < 0) {
+      const w = tip.tx < cx(clamp(tip.ty, 250, END)) ? -1 : 1; if (rod.y < MOUTH + 6 || !tip.on) rod.side = w; const f = skinOf(rod.side), lim = clenchT < T.shut ? MOUTH - 10 : Math.min(END - 20, f ? f.y - 8 : END - 20), ty = w !== rod.side && rod.y > MOUTH + 6 && Math.abs(tip.tx - cx(rod.y)) > 30 ? MOUTH : Math.min(tip.ty, lim); rod.y += clamp(ty - rod.y, -6000 * dt, 6000 * dt); const inn = tip.on && rod.y > MOUTH + 4; if (inn) rod.tr += fv * dt;
+      if (inn && fv > T.painFrom) { pain += dt * Math.min(1.6, (fv - T.painFrom) / 400) * T.pain; } else pain = Math.max(0, pain - dt * T.calmDown);
+      if (inn && f && lim - rod.y < 46) { eff = tool === 3 ? .55 : smooth(...T.gentle                    , fv) * lerp(1, T.roughEff, smooth(...T.rough                    , fv)); f.s.hp -= dt * eff * (f.s.strong ? T.scrapeStrong : T.scrape) * 1.1; touched = true; scr = eff > .6 ? .35 : clamp(fv / 900, 0, 1); const wx = cx(f.y) + rod.side * (half(f.y) - 5);
+        if (rod.tr > 17) { rod.tr = 0; if (eff > .5) { snd.kari(1 + (1 - f.s.hp) * .5); spark(wx, f.y - 6, 2, 95, '#ffe9a8'); crumb(wx, f.y - 6, 1, 50); } else snd.zari(); } if (f.s.hp <= 0) { f.s.hp = 0; crumb(wx, f.y, f.s.strong ? 12 : 6, 90); snd.peel(f.s.strong); shake = 3; buzz(10); if (!stuck(f.h)) { say('こっちは、動くようになった', 2.4); rings.push({ x: f.h.ns[0].x, y: f.h.y, t: 0, d: .4, r: 40 }); } } }
+      if (pain >= 1) { clenchT = 0; pain = 0; winces++; sore = Math.min(1, sore + .5); shake = 12; buzz([30, 20, 30]); snd.flinch(); reds.push({ y: rod.y, side: rod.side, a: 1 }); say('ビクッとした。やさしくこする', 2.4); }
+      const inC = smooth(236, 262, rod.y); tip.x += (lerp(tip.tx, cx(rod.y) + rod.side * (half(rod.y) - 5), inC) - tip.x) * Math.min(1, dt * 30); tip.y = rod.y;
+    } else if (held) { tip.x = held.ns[0].x; tip.y = held.y - 16; } else {
+      let ty = Math.min(tip.ty, END - 14); const sd = tip.tx < cx(clamp(ty, 250, END)) ? -1 : 1; for (const h of live()) if (h.side === sd && tip.y < h.y) ty = Math.min(ty, h.y - 16); const hw = half(Math.max(ty, 250)) - 12, x = ty > 250 ? cx(ty) + clamp(tip.tx - cx(ty), -hw, hw) : tip.tx; tip.x += (x - tip.x) * Math.min(1, dt * 34); tip.y += (ty - tip.y) * Math.min(1, dt * 34); }
+    snd.loop('scrape', tool === 1 ? scr * .3 : 0, eff > .6 ? 2700 : 800);
+    // つかむ、動かす
+    near = -1; if (!held && tool === 2) for (const h of live()) if (Math.hypot(tip.x - h.ns[0].x, (tip.y - h.y + 16) * .8) < 34) near = hs.indexOf(h);
+    if (!held && tool === 3 && !(tip.on && !aimed)) { near = pointed(); aimed = false; } // ピンセットは、指を置いた所に頭があればつまむ。なければ壁側を外す
+    if (near >= 0 && tip.on && phase === 'play') { held = hs[near]; near = -1; slipT = 0; snd.grip(); spark(held.ns[0].x, held.y - 10, 5, 60); buzz(8); if (!told.push && !stuck(held)) { told.push = 1; say('上へ引ける。下へ押しもどすこともできる', 3.2); } }
+    if (held) { const h = held, want = tip.ty + 16 - h.y, pull = clamp(Math.abs(want) / 80, 0, 1); tension += (0 - tension) * Math.min(1, dt * 10);
+      if (stuck(h)) { tension = pull; h.y -= 0; if (pull > .8) slipT += dt; if (slipT > T.cupSlip) { held = null; tip.on = false; slipT = 0; snd.slip(); say('滑った。壁とのくっつきが残っている', 3); } }
+      else { let go = clamp(want * 9, -T.haul, T.haul) * dt * (outT ? 1.6 : 1), c                           = null; while (Math.abs(go) > .01 && !c) { const st = clamp(go, -2, 2); c = nudge(h, st); go -= st; }
+        if (c && Math.abs(want) > 14) { tension = pull; jam = { y: c.y, k: 0 }; if (c.o) { let q                               = null, qh = h, m = 60; for (const o of [h, c.o]) for (const k of o.teeth) { const d = Math.abs(o.y + k.i * GAP - c.y) + (o === h ? 0 : 8) + k.soft * 30; if (d < m) { m = d; q = k; qh = o; } }
+            if (q && pull > .55) { q.crack += dt / T.jamT * pull; jam.k = q.crack; if (Math.random() < dt * lerp(5, 17, q.crack)) { snd.creak(clamp(q.crack, 0, 1)); buzz(4 + q.crack * 14 | 0); shake = Math.max(shake, q.crack * 5); if (q.crack > .5) crumb(qh.ns[q.i].x - qh.side * qh.ns[q.i].w, c.y, 1, 60); } if (q.crack > .5 ? !told.creak : !told.jam && hintT <= 0) { told[q.crack > .5 ? 'creak' : 'jam'] = 1; say(q.crack > .5 ? 'ミシミシいっている。いま離せば割れない' : 'こぶどうしが、引っかかっている', 3); } if (q.crack >= 1) crackUp(qh, q); }
+            else if (!q && pull > .8 && hintT <= 0) say('2ついっしょには、口を通らない', 2.6); } } }
+      if (held && low(h) < MOUTH - 14) { if (!outT) { outT = .001; hold = .06; slow = calm ? 0 : .22; snd.pop(.8, 0); snd.out(); const n = h.ns.at(-1) ; spark(n.x, n.y, 16, 240); rings.push({ x: cx(MOUTH), y: MOUTH, t: 0, d: .5, r: 110 }); glow = 1; shake = 8; buzz([28, 20, 45]); say(live().length > 1 ? '外れた。もう1つ残っている' : 'ぜんぶ取れた', 3); } outT += dt; if (outT > 1.4) letGo(); } }
+    for (const h of hs) for (const k of h.teeth) if (!jam || !held) { const was = k.crack; k.crack = Math.max(0, was - dt * .25); if (was > .4 && k.crack <= .4) snd.saved(); }
+    const sp = held ? Math.abs(held.y - (lastY ?? held.y)) / Math.max(dt, .001) : 0; lastY = held ? held.y : null; snd.loop('suck', tool === 2 && tip.on ? .16 + tension * .12 : 0, 380 + tension * 620); snd.loop('slide', clamp(sp / 500, 0, 1) * .75, 420 + sp * 1.3);
+    // 綿棒。ふれたこぶだけをふやかす。どのこぶでも選べる
+    if (tool === 4 && tip.on) for (const h of live()) for (const k of h.teeth) if (k.soft < 1 && Math.hypot(tip.x - h.ns[k.i].x, tip.y - h.y - k.i * GAP) < h.ns[k.i].w + 30) { if (soaked <= 0) { if (tank > 0) { tank--; soaked = SWAB.load; snd.drop(); } else dry(); } const v = Math.min(soaked, dt * SWAB.give); if (v > 0) { const was = k.soft; soaked -= v; k.soft = Math.min(1, was + v * T.sop / T.drop); if (Math.random() < dt * 9) { snd.fizz(); spark(tip.x, tip.y, 2, 34, '#a9ecff'); } if (was < .75 && k.soft >= .75) { snd.necha(); say('こぶが、ふやけて縮んだ', 2.6); } } break; }
+    // 液。垂らした側の、いちばん手前のこぶへ落ちる
+    if (tool === 0 && tip.on && phase === 'play') { if (tank <= 0) dry(); else { tip.dt = (tip.dt ?? 0) - dt; if (tip.dt <= 0) { tip.dt = .2; drops.push({ x: tip.x, y: tip.y + 8, vy: 40, run: tip.x < cx(250) ? -1 : 1 }); tank--; snd.drop(); } } }
+    for (const d of drops) { d.vy += 1100 * dt; d.y += d.vy * dt; if (d.y > 250) d.x += (cx(d.y) + d.run * 8 - d.x) * Math.min(1, dt * 14); let b                                                          = null; for (const h of live()) if (h.side === d.run) for (const k of h.teeth) { const y = h.y + k.i * GAP; if (k.soft < .95 && y > MOUTH && (!b || y < b.y)) b = { h, k, y }; }
+      if (b && d.y > b.y - 12) { d.dead = 1; const was = b.k.soft; b.k.soft = Math.min(1, was + T.sop); snd.fizz(); spark(d.x, d.y, 3, 40, '#a9ecff'); if (was < .75 && b.k.soft >= .75) { snd.necha(); say('こぶが、ふやけて縮んだ', 2.6); } } if (d.y > END - 12) { d.dead = 1; spark(d.x, END - 12, 3, 40, '#a9ecff'); } } drops = drops.filter(d => !d.dead);
+    settle(); motes(dt); shake *= Math.exp(-dt * 9); glow *= Math.exp(-dt * 1.6); const ct = held ? outT ? (camOut ??= cam - 30) : Math.min(0, held.y - 230) : Math.min(0, top() - 180); cam += (ct - cam) * Math.min(1, dt * (held ? 7 : 4));
+  };
+  let lastY                = null; const top = () => Math.min(...live().map(h => h.y), 420);
+  const see = () => { const l = live(); for (const h of l) { for (const s of h.skin) if (s.hp > 0) { const y = h.y + s.i * GAP; gauge(cx(y) + h.side * (half(y) - 8), y, s.strong ? 9 : 7, s.hp, s.strong ? '#ff7a6b' : '#ffe08a'); } // 耳のライト: くっつきの残りと、こぶの硬さ、向かいのこぶに近いか
+      for (const k of h.teeth) { const n = h.ns[k.i], y = h.y + k.i * GAP, near = l.some(o => o.side !== h.side && o.teeth.some(q => q.soft < .75 && Math.abs(o.y + q.i * GAP - y) < 62)); gauge(n.x - h.side * n.w * .55, y, 15, 1 - k.soft, k.soft >= .75 ? '#8ee3fa' : near ? '#ff7a6b' : '#7fe6d2'); } } if (!told.see) { told.see = 1; say('透けて見える。こぶの輪が赤いのは、向かいのこぶが近い所', 4); } };
+  const draw = (quiet         ) => { g.save(); const q = calm ? 0 : shake + (held && tension > .5 ? (tension - .5) * 3 : 0); g.translate(OX + (Math.random() - .5) * q, (Math.random() - .5) * q); g.scale(S, S); g.translate(0, -cam); drawEar(); reel.mark(BODY);
+    for (const h of live()) { for (const s of h.skin) if (s.hp > 0) { const y = h.y + s.i * GAP, wx = cx(y) + h.side * (half(y) + 3), ex = wx - h.side * 20, k = (s.strong ? 19 : 11) * (.45 + .55 * s.hp); g.beginPath(); g.moveTo(wx, y - k); g.quadraticCurveTo((wx + ex) / 2, y - k * .35, ex, y - k * .7); g.lineTo(ex, y + k * .7); g.quadraticCurveTo((wx + ex) / 2, y + k * .35, wx, y + k); g.closePath(); g.fillStyle = s.strong ? '#7a4a32' : '#b87b35'; g.fill(); } }
+    for (const h of live()) drawWax(h.ns, h.ns.slice(1).map((_, i) => ({ rest: GAP, base: GAP, bend: 0, str: 1, tired: 0, cut: false, z: .4, crack: 3 * clamp(h.teeth.find(k => k.i === i)?.crack ?? 0, 0, 1) })));
+    if (carry('light')) see(); else drawDark(); if (!quiet) { reel.mark(TOP); if (jam && tension > .4) { g.beginPath(); g.arc(cx(jam.y), jam.y, 20 + 6 * Math.sin(clock * 20), 0, TAU); stroke(4, `rgba(255,120,100,${.25 + jam.k * .6})`); } if (tool & 1) drawTool(); drawFx(); if (!(tool & 1)) drawTool(); } g.restore(); };
+  return { run, draw, letGo, top, press() { held = null; near = -1; aimed = true; }, get halves() { return hs; }, get held() { return held; }, get jam() { return jam; }, skinOf, body,
+    open(i     ) { held = null; jam = null; near = -1; lastY = null; i.sec ??= { node: [], link: [], stick: [], humps: [], tornN: 0, lit: END, told, halves: P.twins .map((q, k) => { const r = rnd(17 + (P.seed ?? 1) * 31 + k); return { k, side: q.side, y: q.top, t: [...q.t], teeth: q.teeth.map(i => ({ i, soft: 0, crack: 0 })), skin: q.skin.map(([i, s]) => ({ i, hp: 1, strong: !!s })), cut: false, gone: false, ns: q.t.map(t => ({ kind: '', tone: k ? 'c' : 'e', w0: t / 2, x: 195, y: 0, y0: 0, vx: 0, vy: 0, fx: 0, fy: 0, w: t / 2, wet: 0, off: 0, open: [0, 0], gone: false, rough: .7, gloss: k ? .6 : 0, bump: [r(), r(), r(), r()].map(v => v * 2 - 1), mark: Array.from({ length: 5 }, () => ({ u: r() * 1.7 - .85, v: r() - .5, r: 2 + r() * 5, a: r() * TAU, k: r() })) })           ) }; }) }; hs = i.sec.halves ; node = i.sec.node; tornN = i.sec.tornN; settle(); cam = Math.min(0, top() - 180); },
+    keep(i     ) { Object.assign(i.sec , { tornN, told, halves: hs }); }, state(i     ) { const a = i.sec .halves , l = a.filter(h => !h.gone), left = (s        ) => { const q = a.filter(h => h.side === s).flatMap(h => h.skin.map(k => h.gone ? 0 : k.hp)); return q.reduce((x, y) => x + y, 0) / (q.length || 1); }; return { hp: [left(-1), left(1)], top: l.length ? Math.max(P.top, Math.min(...l.map(h => h.y))) : END, len: l.length ? 200 : 0 }; } };
+})();
+let own                                     = null; // 引き出す大物（chain か giant）を開いているとき
+let alt                     = null; // 節とばねで動かない大物を開いているとき、その動きと絵
 let acc = 0;
 return {
-  open, keep, state, make, drawWax, laid, fit, draw, letGo, drawLaid: (i       ) => reel.memo(i, () => drawWax(laid(i.ns, i.len, i.sag), i.ns.map(n => ({ ...n.link, pull: 0 })))),
-  run(dt        ) { acc += dt; while (acc >= 1 / 240) { acc -= 1 / 240; if (phase === 'play') step(1 / 240); if (hold > 0) { acc = 0; break; } } slowStep(dt); },
-  aim(x        , y        ) { tip.tx = (x - OX) / S; tip.ty = y / S + cam; }, press() { tip.on = true; tip.dt = bent ? .15 : 0; const h = node[headOf()]; tongs = tool === 3 && !!h && Math.abs(tip.tx - h.x) < 32 && Math.hypot(tip.tx - h.x, tip.ty - h.y + 16) < 46; }, lift() { tip.on = false; if (grab >= 0) letGo(); }, up: 58,
-  swap() { if (grab >= 0) letGo(); tip.on = false; tip.x = 195; tip.y = rod.y = Math.min(200, 200 + cam); },
-  anchor(i     ) { const h = i.sec .node.findIndex(n => !n.gone), n = i.sec .node[Math.min(N - 1, Math.max(0, h) + 1)]; return { x: OX + cx(n.y0) * S, y: (n.y0 - Math.min(0, i.sec .node[Math.max(0, h)].y0 - 180)) * S, r: P.w[2] * S }; }, // 切り替わりで、上からの大物と重ねる所
-  get torn() { return tornN; }, get bent() { return bent; }, get humps() { return humps; }, get lean() { return lean; }, get caught() { return caught; }, get node() { return node; }, get link() { return link; }, get stick() { return stick; }, get grab() { return grab; }, get cam() { return cam; }, get S() { return S; }, get OX() { return OX; }, get outT() { return outT; }, get tension() { return tension; }, get tongs() { return tongs; }, get rod() { return rod; }, get cork() { return cork; }, get popped() { return popped; }, get pops() { return pops; }, get fv() { return fv; }, get pain() { return pain; }, get tip() { return tip; }, get phase() { return phase; }, frontier, cx, half, headOf, reach, W2, get T() { return T; },
+  open, keep, state, make, get twin() { return alt; }, get own() { return own?.kind ?? ''; }, drawWax, laid, fit() { fit(); own?.fit(); }, draw, letGo, drawLaid: (i       ) => i.sub ? (i.sub.kind === 'chain' ? chain : giant).laid(i) : reel.memo(i, () => drawWax(laid(i.ns, i.len, i.sag), i.ns.map(n => ({ ...n.link, pull: 0 })))),
+  run(dt        ) { if (own) { own.run(dt); return; } if (alt) { alt.run(dt); return; } acc += dt; while (acc >= 1 / 240) { acc -= 1 / 240; if (phase === 'play') step(1 / 240); if (hold > 0) { acc = 0; break; } } slowStep(dt); },
+  aim(x        , y        ) { if (own) { own.aim(x, y); return; } tip.tx = (x - OX) / S; tip.ty = y / S + cam; }, press() { if (own) { own.press(); return; } if (!alt && peg && tool === 2) { const n = node[grab]; if (Math.hypot(tip.tx - n.x, tip.ty - n.y + 16) < 70) { off = { x: peg.x - tip.tx, y: peg.y - tip.ty }; peg = null; snd.grip(); } else letGo(); } tip.on = true; tip.dt = bent ? .15 : 0; if (alt) { alt.press(); return; } const h = node[headOf()]; tongs = !peg && tool === 3 && !!h && Math.abs(tip.tx - h.x) < 32 && Math.hypot(tip.tx - h.x, tip.ty - h.y + 16) < 46; }, lift() { if (own) { own.lift(); return; } tip.on = false; if (alt) { alt.letGo(); return; } if (grab < 0 || peg && tool !== 2) return; if (!peg && tool === 2 && !outT && !caught && has('hold')) { peg = tug(); off = { x: 0, y: 0 }; snd.grip(); say('はりついた。引いたまま、ほかの道具を使える', 3); } else letGo(); }, up: 58,
+  swap() { if (own) { own.lift(); return; } if (alt) alt.letGo(); else if (grab >= 0 && !peg) letGo(); tip.on = false; tip.x = 195; tip.y = rod.y = Math.min(200, 200 + cam); },
+  anchor(i     ) { if (own) return own.anchor(); if (alt) return { x: W / 2, y: (alt.top() - cam) * S, r: P.r * S }; const h = i.sec .node.findIndex(n => !n.gone), n = i.sec .node[Math.min(N - 1, Math.max(0, h) + 1)]; return { x: OX + cx(n.y0) * S, y: (n.y0 - Math.min(0, i.sec .node[Math.max(0, h)].y0 - 180)) * S, r: P.w[2] * S }; }, // 切り替わりで、上からの大物と重ねる所
+  get torn() { return tornN; }, get bent() { return bent; }, get humps() { return humps; }, get lean() { return lean; }, get caught() { return caught; }, get node() { return node; }, get link() { return link; }, get stick() { return stick; }, get grab() { return grab; }, get peg() { return peg; }, get froth() { return froth; }, get cam() { return cam; }, get S() { return own ? own.S : S; }, get OX() { return own ? own.OX : OX; }, get outT() { return outT; }, get tension() { return own ? own.tense : tension; }, get tongs() { return tongs; }, get rod() { return rod; }, get cork() { return cork; }, get popped() { return popped; }, get pops() { return pops; }, get fv() { return fv; }, get pain() { return own ? own.pain : pain; }, get tip() { return tip; }, get phase() { return phase; }, frontier, cx, half, headOf, reach, W2, get T() { return T; },
 };
 })();
 
@@ -771,11 +1181,11 @@ return {
 const above = (() => {
 const T = ABOVE, END = 1850, F = 420, SEE = 400, DEEP = .85; // END: つきあたり、SEE: 目から先を描く長さ、DEEP: 断面の長さを、ここでの長さに直す
 let puff = 0, sore = 0, clench = 0; // 大きいのが抜けるとき壁がふくらむ量、赤み、ビクッと縮んだ量
-const radius = (z        ) => { // 奥行き z での穴の太さ。ゆるく太ったり細ったりしながら続く
-  if (z <= 0) return 122; return lerp(122, 105 + 4 * Math.cos(z / 56), smooth(0, 100, z)) - 24 * smooth(END - 150, END, z) - (sore * 2 + clench * 13 - puff) * smooth(0, 40, z);
+const radius = (z        ) => { const { rib } = LEVELS[level - 1].look; // 奥行き z での穴の太さ。ゆるく太ったり細ったりしながら続く
+  if (z <= 0) return 122; return lerp(122, 105 + rib[0] * Math.cos(z / rib[1]), smooth(0, 100, z)) - 24 * smooth(END - 150, END, z) - (sore * 2 + clench * 13 - puff) * smooth(0, 40, z);
 };
 const wave = (a        ) => 1 + .03 * Math.sin(2 * a + .7) + .012 * Math.sin(3 * a + 1);
-const wall = (a        , z        ) => radius(z) * wave(a), axis = (z        )                   => z <= 0 ? [0, 0] : [18 * (1 - Math.cos(z / 190)), -30 * (1 - Math.cos(z / 250))]; // ゆるく曲がりながら奥へ
+const wall = (a        , z        ) => radius(z) * wave(a), axis = (z        )                   => { if (z <= 0) return [0, 0]; const { bend } = LEVELS[level - 1].look; return [bend[0] * (1 - Math.cos(z / 190)), bend[1] * (1 - Math.cos(z / 250))]; }; // ゆるく曲がりながら奥へ
 
 
 
@@ -787,8 +1197,8 @@ let walk = 0, trip                                                            = 
 const make = (kind              , a        , z        , r        , rand      , more         ) => ({ id: uid++, kind, a, z, r, len: 0, hp: [1, 1], wet: 0, loose: false, where: 'wall', hurt: 0, wob: 0, wobV: 0, fall: 1, z0: z, lift: 0, found: false, spin: rand() * TAU, lump: Array.from({ length: 9 }, () => rand() * 2 - 1), ...more })        ;
 const look = (z        ) => { cam.z = z; [cam.x, cam.y] = axis(z); };
 const reset = () => {
-  const r = rnd(97); uid = 0; items = [...rule().flakes.map(([a, z, q]) => make('flake', a, z, q, r)), ...(rule().sheets ?? []).map(q => make('sheet', q.a, q.z, 40, r, { spec: q.films, cap: q.cap, seed: Math.random() * 1e8 | 0, ...(q.cap && { z: PLUGS[0].z - 1, z0: PLUGS[0].z - 1, a: PLUGS[0].a, r: PLUGS[0].r }) })), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; trip = null; look(0);
-  pain = sore = clench = fv = eff = tr = puff = shake = glow = bright = veil = spillT = dwellT = fresh = walk = peekT = 0; clenchT = 9; zoom = .8; touched = walked = false; lamp = { x: 0, y: 0, z: -30, k: .5 };
+  const r = rnd(97); uid = 0; items = [...rule().flakes.map(([a, z, q]) => make('flake', a, z, q, r)), ...(rule().sheets ?? []).map(q => make('sheet', q.a, q.z, 40, r, { spec: q.films, cap: q.cap, seed: Math.random() * 1e8 | 0, ...(q.cap && { z: PLUGS.at(-1) .z - 1, z0: PLUGS.at(-1) .z - 1, a: PLUGS.at(-1) .a, r: PLUGS.at(-1) .r }) })), ...PLUGS.map((p, i) => make('big', p.a, p.z, p.r, r, { plug: i, len: (p.w.length - 1) * 24 * DEEP }))]; bits = []; drops = []; sparks = []; rings = []; reds = []; told = {}; on = null; trip = null; look(0);
+  pain = sore = clench = fv = eff = tr = puff = shake = glow = bright = veil = spillT = dwellT = fresh = walk = peekT = 0; clenchT = 9; zoom = calm ? 1 : .5; touched = walked = false; lamp = { x: 0, y: 0, z: -30, k: .5 };
   tip = { sx: OX + 46 * S, sy: OY + 158 * S, tx: 0, ty: 0, x: 40, y: 150, z: -46, on: false }              ; tip.tx = tip.lx = tip.sx; tip.ty = tip.ly = tip.sy;
 };
 const tellOnce = (k        , s        , use = -1) => { if (told[k] && clock - told[k] < 9) return; told[k] = clock; say(s, 3.4); nudge = use; nudgeT = use >= 0 ? 3.4 : 0; };
@@ -808,14 +1218,14 @@ const wallAt = (sx        , sy        ) => { let lo = cam.z, hi = Math.min(END, 
 const rimR = () => radius(cam.z) * Z, outside = () => Math.hypot(tip.sx - OX, tip.sy - OY) > rimR() * .97; // 目のある所の輪。ここより外へ運ぶと、取れたことになる
 // 手前のものに隠れず、ほかと重ならない向きを探す
 const freeAngle = (a        , z        , r        ) => { let best = Math.sin(a) < -.5 ? Math.cos(a) < 0 ? 2.8 : .3 : a, room = -1; for (let k = 0; k < 18; k++) { const b = a + (k ? (k % 2 ? 1 : -1) * (.18 + k * .11) : 0); let d = 9; for (const i of rest()) if (i.kind === 'flake' && Math.abs(i.z - z) < 60) d = Math.min(d, Math.abs(wrap(i.a - b)) * 90 - i.r - r); if (Math.sin(b) < -.5) continue; if (d > 6) return b; if (d > room) { room = d; best = b; } } return best; };
-const sink = (i      , by = T.fall) => { i.z0 = i.where === 'wall' ? depthOf(i) : Math.max(cam.z + 20, wallAt(tip.sx, tip.sy)); i.where = 'wall'; const b = next(); i.z = clamp(i.z0 + by * (.7 + Math.random() * .5), 20, (b ? PLUGS[b.plug].z : END) - 40); i.z0 = Math.min(i.z0, i.z); i.a = freeAngle(i.a, i.z, i.r); i.fall = 0; i.loose = true; i.lift = 1; i.hurt = 0; }; // 奥へ落ちる。なくならず、また取れる
+const sink = (i      , by = T.fall) => { i.z0 = i.where === 'wall' ? depthOf(i) : Math.max(cam.z + 20, wallAt(tip.sx, tip.sy)); i.where = 'wall'; const b = next(); i.z = clamp(i.z0 + by * (.7 + Math.random() * .5), 20, b ? PLUGS[b.plug].z - 40 : limit() + T.ahead); i.z0 = Math.min(i.z0, i.z); i.a = freeAngle(i.a, i.z, i.r); i.fall = 0; i.loose = true; i.lift = 1; i.hurt = 0; }; // 奥へ落ちる。なくならず、また取れる。大物がもうなければ、進める所から手が届く深さで止める
 const chipOff = (i       ) => { i.hurt = 0; crumb(...place(i), 7, 90, i.wet); shake = Math.max(shake, 5); buzz(20); snd.poro();
   if (i.r > 16) { const p = i.r * .64; i.r = p; const j = make('flake', i.a + .3, i.z, p * .92, Math.random, { wet: i.wet, found: true }); items.push(j); sink(j); say('割れて、奥へ落ちた', 2); } else say('かけらが奥へ落ちた', 2); sink(i); };
 const flinch = (a        ) => { // 耳がビクッと縮む。近くのかけらが落ちて、少し遠回りになる
   clenchT = 0; pain = 0; winces++; sore = Math.min(1, sore + .5); shake = Math.max(shake, 12); buzz([30, 20, 30]); snd.flinch(); reds.push({ a, z: cam.z + 40, k: 1 }); if (on?.kind === 'flake') chipOff(on); on = null; for (const i of held()) sink(i, 40); say('ビクッとした。やさしくこする', 2.4);
 };
 const deliver = (i       , x        , y        ) => { i.where = 'gone'; const z = cam.z - 30, q = back(x, y, z); ring(...q, z, 30 + i.r * 2, .4); spark(...q, z, 6, 120); buzz(8); toTray(i, x, y); snd.snap(Math.min(14, tray.length + fly.length)); touched = true; hintT = 0; }; // 外へ出せた
-const load = (i      ) => i.r > 16 ? 3 : 1, scoop = (i      ) => { if (held().reduce((a, i) => a + load(i), 0) + load(i) > T.room) { tellOnce('full', '先に、乗っているものを外へ出す'); return; } i.where = 'spoon'; i.pop = 0; snd.kari(i.r > 16 ? 1 : 1.4); buzz(8); };
+const load = (i      ) => i.r > 16 ? 3 : 1, scoop = (i      ) => { if (tool !== 4 && held().reduce((a, i) => a + load(i), 0) + load(i) > T.room) { tellOnce('full', '先に、乗っているものを外へ出す'); return; } i.where = 'spoon'; i.pop = 0; snd.kari(i.r > 16 ? 1 : 1.4); buzz(8); };
 const wear = (i      , v        ) => { i.hp[0] = i.hp[1] = Math.max(0, i.hp[0] - v * Math.min(1, (13 / i.r) ** 2)); if (i.hp[0] <= 0 && !i.loose) { i.loose = true; i.wobV += 9; snd.peel(i.r > 16); } return i.hp[0] <= 0; };
 
 const contact = (reachPx        , x = tip.sx, y = tip.sy) => { // 道具の先がふれているもの。手前にあるものが先
@@ -828,12 +1238,13 @@ const meet = (i             , dt        ) => { // 大物にふれたら、断面
 const pick = (dt        ) => { // 耳かき。ふれてやさしく動かすとはがれ、先に乗る。そのまま外へ運び出す
   const carry = held(), deep = wallAt(tip.sx, tip.sy); at = Math.atan2(tip.sy - OY, tip.sx - OX); eff = 0; let hurting = false, scr = 0;
   if (carry.length && outside()) { carry.forEach((i, k) => deliver(i, tip.sx + (k - (carry.length - 1) / 2) * 16 * S, tip.sy)); snd.loop('scrape', 0); return false; }
-  on = tip.on && clenchT >= T.shut ? contact(5) : null; if (!tip.on || clenchT < T.shut || deep < 0 && !on) { on = null; snd.loop('scrape', 0); return false; }
-  if (carry.length) { spillT = fv > T.spill ? spillT + dt : 0; if (spillT > .06) { spillT = 0; for (const i of carry) sink(i, 50); snd.poro(); say('こぼれた。ゆっくり運ぶ', 2.2); return false; } }
-  tr += fv * dt; const rude = smooth(...T.rough                    , fv); eff = smooth(...T.gentle                    , fv) * lerp(1, T.roughEff, rude) * (tool === 4 ? .5 : 1);
+  on = tip.on && clenchT >= T.shut ? contact(tool === 4 ? 26 : 5) : null; if (!tip.on || clenchT < T.shut || deep < 0 && !on) { on = null; snd.loop('scrape', 0); return false; }
+  if (carry.length && tool !== 4) { spillT = fv > T.spill ? spillT + dt : 0; if (spillT > .06) { spillT = 0; for (const i of carry) sink(i, 50); snd.poro(); say('こぼれた。ゆっくり運ぶ', 2.2); return false; } }
+  tr += fv * dt; const rude = smooth(...T.rough                    , fv); eff = smooth(...T.gentle                    , fv) * lerp(1, T.roughEff, rude);
+  if (tool === 4 && on?.kind === 'flake') { on.wobV += 6; scoop(on); dwellT = 0; snd.loop('scrape', 0); return false; } // 綿棒は、ふれただけでくっつく。いくつでも乗り、こぼれない
   if (on && on.kind !== 'flake') { meet(on, dt); snd.loop('scrape', 0); return false; } dwellT = 0; const lit = deep >= 0 && deep - cam.z < T.light;
   if (on) {
-    const i = on, good = eff > .6, p = place(i); if (i.loose) { if (fv > 14) scoop(i); } else if (wear(i, eff * T.scoop * (i.wet > .3 && tool !== 4 ? T.scoopWet : 1) * dt)) scoop(i);
+    const i = on, good = eff > .6, p = place(i); if (i.loose) { if (fv > 14) scoop(i); } else if (wear(i, eff * T.scoop * (i.wet > .3 ? T.scoopWet : 1) * dt)) scoop(i);
     if (i.where === 'wall') { i.hurt += dt * rude * T.chip; if (i.hurt >= 1) chipOff(i); } scr = good ? .35 : clamp(fv / 900, 0, 1);
     if (tr > (good ? 17 : 26)) { tr = 0; i.wobV += (Math.random() - .5) * 7; if (good) { snd.kari(i.r > 16 ? .9 : 1.35); spark(...p, 2, 80, '#ffe9a8'); if (Math.random() < .5) crumb(...p, 1, 45, i.wet); } else if (fv > T.rough[0]) { snd.zari(); shake = Math.max(shake, 2.5); } }
   } else if (tr > 30) { tr = 0; if (lit && !carry.length) snd.tick(.4); }
@@ -842,6 +1253,7 @@ const pick = (dt        ) => { // 耳かき。ふれてやさしく動かすと�
 };
 const suck = (dt        ) => { // 吸引。かけらは吸い取り、大物にふれたら断面へ
   if (!tip.on || clenchT < T.shut) { on = null; return; }
+  if (has('wide')) for (const i of reachable()) if (i.kind === 'flake' && i.fall >= .8) { const q = seen(i), d = Math.hypot(tip.sx - q.x, tip.sy - q.y) - q.r; if (d > GEAR.wide * S || d < 12 * S) continue; i.wobV += (Math.random() - .5) * 4; if (wear(i, (i.loose ? T.suckLoose : i.wet > .3 ? T.suckWet : T.suck) * .7 * dt)) { snd.out(); deliver(i, tip.sx, tip.sy); } }
   on = contact(12); if (!on) { dwellT = 0; return; } const i = on; if (i.kind !== 'flake') { meet(i, dt); return; } dwellT = 0;
   i.wobV += (Math.random() - .5) * 3; if (Math.random() < dt * 20) snd.tick(.8); if (wear(i, (i.loose ? T.suckLoose : i.wet > .3 ? T.suckWet : T.suck) * dt)) { snd.out(); deliver(i, tip.sx, tip.sy); on = null; }
 };
@@ -865,22 +1277,23 @@ const stroll = (dt        ) => {
 
 const step = (dt        ) => {
   clenchT += dt; fresh -= dt; clench = clenchT < .08 ? clenchT / .08 : 1 - smooth(.4, .85, clenchT); sore = Math.max(0, sore - dt * .14); reds = reds.filter(k => (k.k -= dt * .16) > 0);
-  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt / S : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9);
-  if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = 0; trip = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = .86; bits = []; sparks = []; rings = []; } }
+  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt / S : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor);
+  if (phase === 'play' && !turn) stroll(dt); else if (phase !== 'play') { walk = 0; trip = null; veil = calm ? smooth(-.8, -.78, endT) * (1 - smooth(-.62, -.6, endT)) : smooth(-1.15, -.8, endT) * (1 - smooth(-.62, .1, endT)); if (endT > -.72 && cam.z) { look(0); zoom = calm ? .7 : .9; bits = []; sparks = []; rings = []; } }
   idle = tip.on ? 0 : idle + dt; if (walk || idle > .6 && !turn) { const k = Math.min(1, dt * (walk ? 10 : 5)); tip.sx += (OX + 96 * S - tip.sx) * k; tip.sy += (OY + 150 * S - tip.sy) * k; } // 進むあいだと、手を離したあとは、道具を手前に引いておく
   else if (tool === 1 && clenchT < T.shut && tip.on) { const a = Math.atan2(tip.ty - OY, tip.tx - OX), r = Math.max(rimR() * 1.05, Math.hypot(tip.tx - OX, tip.ty - OY)), k = Math.min(1, dt * 30); tip.sx += (OX + Math.cos(a) * r - tip.sx) * k; tip.sy += (OY + Math.sin(a) * r - tip.sy) * k; } else { const k = Math.min(1, dt * 48); tip.sx += (tip.tx - tip.sx) * k; tip.sy += (tip.ty - tip.sy) * k; }
   let hurting = false; if (phase === 'play' && !turn && !walk) { if (tool & 1 || tool === 4) hurting = pick(dt); else { snd.loop('scrape', 0); eff = 0; on = null; if (tool === 0 && tip.on) pour(dt); if (tool === 2) suck(dt); } }
   if (!hurting) pain = Math.max(0, pain - dt * T.calmDown); snd.loop('slide', 0); snd.loop('suck', tool === 2 && tip.on && !walk && phase === 'play' && !turn ? .16 : 0, 380);
   for (const i of items) { i.wobV += (-i.wob * 700 - i.wobV * 11) * dt; i.wob += i.wobV * dt; i.fall = Math.min(1, i.fall + dt * 2.6); if (i.pop !== undefined) i.pop = Math.min(1, i.pop + dt * 5); if (i.kind === 'flake') i.lift += ((i.loose ? 1 : 1 - i.hp[0]) - i.lift) * Math.min(1, dt * 12); }
+  for (const i of items) if (i.foam) { i.foam = Math.max(0, i.foam - dt); if (i.kind === 'flake' && i.where === 'wall') { wear(i, dt * .9); if (Math.random() < dt * 12) spark(...place(i), 1, 40, '#e9fbff'); } } // 泡がついたものは、ひとりでにはがれる
   for (const d of drops) { d.v += 900 * dt; d.z += d.v * dt; const z = wallAt(d.sx, d.sy), hit = z < 0 ? null : reachable().filter(i => { const q = seen(i); return Math.hypot(d.sx - q.x, d.sy - q.y) < q.r + 12 * S; }).sort((a, b) => a.z - b.z)[0], land = z < 0 ? cam.z : hit ? hit.z - 10 : Math.min(z, cam.z + 330);
-    if (d.z >= land) { d.dead = 1; const p = back(d.sx, d.sy, land); snd.drop(); ring(...p, land, 22, .4, '150,232,255'); spark(...p, land, 3, 45, '#a9ecff'); if (hit?.kind === 'flake') { hit.wet = Math.min(1, hit.wet + T.drop); hit.wobV += 4; } } }
+    if (d.z >= land) { d.dead = 1; const p = back(d.sx, d.sy, land); snd.drop(); ring(...p, land, 22, .4, '150,232,255'); spark(...p, land, 3, 45, '#a9ecff'); if (hit?.kind === 'flake') { hit.wet = Math.min(1, hit.wet + T.drop); if (has('foam')) hit.foam = 1.6; hit.wobV += 4; } } }
   drops = drops.filter(d => !d.dead); puff *= Math.exp(-dt * 5);
   for (const b of bits) { b.t += dt; b.vz += 640 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.s * dt; const [ax, ay] = axis(b.z), dx = b.x - ax, dy = b.y - ay, r = Math.hypot(dx, dy), inn = r < 116; if (inn && b.z > 0) { const m = radius(b.z) - 4; if (r > m) { b.x = ax + dx * m / r; b.y = ay + dy * m / r; b.vz *= .9; } } if (!inn && cam.z < 40 && b.z > -2 && b.z < 40) { b.z = -2; b.vz *= -.2; b.vx *= .5; b.vy *= .5; b.s *= .4; } }
   bits = bits.filter(b => b.t < 2.4);
   for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .95; s.vy *= .95; } sparks = sparks.filter(s => s.t < s.d); for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.d);
   shake *= Math.exp(-dt * 9); glow *= Math.exp(-dt * 1.3); bright += ((phase === 'end' ? 1 : 0) - bright) * Math.min(1, dt * 2.4);
   const k = calm || turn || walk ? 0 : tip.on ? .24 : 0; eye.x += (clamp((tip.sx - OX) / S * k, -30, 30) - eye.x) * Math.min(1, dt * 3.5); eye.y += (clamp((tip.sy - OY) / S * k, -30, 30) - eye.y) * Math.min(1, dt * 3.5); // のぞく目。道具の側へ少し傾く
-  if (!turn) { const want = phase === 'end' ? cam.z ? 1.2 : .86 : lerp(held().length ? 1.06 : 1.12, held().length ? 1.16 : 1.24, smooth(0, 120, cam.z)); zoom += (want - zoom) * Math.min(1, dt * 2.2); }
+  if (!turn) { const want = phase === 'end' ? cam.z ? 1.2 : .7 : packing && !calm ? .5 : lerp(held().length ? 1.06 : 1.12, held().length ? 1.16 : 1.24, smooth(0, 120, cam.z)); zoom += (want - zoom) * Math.min(1, dt * 2.2); }
   const o = outside() || wallAt(tip.sx, tip.sy) < 0, z = !tip.on || o || clenchT < T.shut ? -46 : tool === 0 ? -66 : held().length ? -30 : on ? on.z - cam.z - 8 : Math.min(wallAt(tip.sx, tip.sy) - cam.z, 240) - 4; tip.d = (tip.d ?? -46) + (z - (tip.d ?? -46)) * Math.min(1, dt * 18); tip.z = cam.z + tip.d; [tip.x, tip.y] = back(tip.sx, tip.sy, tip.z);
   const inn = tip.on && !o, ld = inn ? Math.max(-10, tip.d - 26) : walk > 0 ? 30 : -30, [ax, ay] = axis(Math.max(0, cam.z + ld)), lk = Math.min(1, dt * 9); lamp.x += (lerp(ax, tip.x, inn ? .78 : 0) - lamp.x) * lk; lamp.y += (lerp(ay, tip.y, inn ? .78 : 0) - lamp.y) * lk; lamp.d = (lamp.d ?? -30) + (ld - (lamp.d ?? -30)) * lk; lamp.z = cam.z + lamp.d; lamp.k += ((phase === 'end' ? .25 : inn ? 1 : .5) - lamp.k) * lk; // 道具の先の明かり
 };
@@ -892,11 +1305,17 @@ const back = (sx        , sy        , z        )                   => { const s 
 const layer = (z        , f            ) => { const o = at3(0, 0, z); g.save(); g.translate(o.x, o.y); g.scale(o.s, o.s); f(); g.restore(); };
 const ringAt = (z        , k = 1, n = 40) => { const [ax, ay] = axis(z); return Array.from({ length: n }, (_, i) => { const a = i * TAU / n, r = wall(a, z) * k; return at3(ax + Math.cos(a) * r, ay + Math.sin(a) * r, z); }); };
 // 耳は大きく丸い形を数枚だけ重ねる。線や毛は足さない
-const earPath = () => { g.beginPath(); g.moveTo(120, -120); g.bezierCurveTo(172, -232, 108, -332, -22, -332); g.bezierCurveTo(-142, -332, -216, -240, -210, -120); g.bezierCurveTo(-205, -18, -170, 58, -146, 128); g.bezierCurveTo(-124, 192, -132, 246, -88, 282); g.bezierCurveTo(-32, 324, 46, 290, 66, 228); g.bezierCurveTo(80, 184, 92, 150, 122, 118); g.closePath(); };
+const EARS                                                            = { // 輪郭。前の点から続く曲線を、上のつけ根から耳たぶまで並べる
+  plain: [[120, -120], [172, -232, 108, -332, -22, -332], [-142, -332, -216, -240, -210, -120], [-205, -18, -170, 58, -146, 128], [-124, 192, -132, 246, -88, 282], [-32, 324, 46, 290, 66, 228]],
+  long: [[120, -120], [172, -226, 108, -316, -22, -316], [-142, -316, -220, -236, -214, -120], [-209, -18, -176, 62, -158, 140], [-142, 214, -164, 300, -104, 346], [-30, 392, 58, 330, 66, 228]],
+  elf: [[120, -120], [150, -220, 40, -330, -190, -452], [-196, -340, -232, -240, -212, -120], [-200, -18, -166, 58, -142, 128], [-124, 180, -120, 220, -84, 250], [-32, 286, 46, 270, 66, 228]],
+  elephant: [[120, -150], [190, -330, 40, -430, -170, -410], [-420, -386, -540, -190, -480, 60], [-440, 270, -330, 430, -190, 410], [-90, 396, -60, 330, -20, 300], [20, 276, 52, 260, 66, 228]],
+};
+const earLine = (end          ) => { const [a, ...l] = EARS[LEVELS[level - 1].look.ear ?? 'plain']; g.beginPath(); g.moveTo(a[0], a[1]); for (const q of [...l, end]) g.bezierCurveTo(...q                                                    ); }, earPath = () => { earLine([80, 184, 92, 150, 122, 118]); g.closePath(); };
 const drawEar = () => { // 右の耳を真上から。上が頭のてっぺん、右がほほ
-  const hot = clamp(sore * .6 + clench * .35, 0, 1), skin = (c        ) => mix(c, '#ff9a92', hot * .5);
+  const hot = clamp(sore * .6 + clench * .35, 0, 1), skin = (c        ) => mix(tint(c), '#ff9a92', hot * .5);
   layer(90, () => { // 髪とほほ
-    g.fillStyle = '#5f484c'; g.fillRect(-2600, -2200, 5200, 4400); g.lineCap = 'round';
+    g.fillStyle = LEVELS[level - 1].look.hair; g.fillRect(-2600, -2200, 5200, 4400); g.lineCap = 'round';
     for (let i = -12; i < 14; i++) { const x = -300 + i * 92; g.beginPath(); g.moveTo(x + 340, -900); g.bezierCurveTo(x + 120, -420, x - 60, -80, x - 200, 620); stroke(30, 'rgba(255,226,206,.07)'); }
     g.beginPath(); g.moveTo(2600, -900); g.bezierCurveTo(900, -620, 380, -480, 268, -330); g.bezierCurveTo(212, -250, 176, -190, 60, 0); g.lineTo(-60, 250); g.bezierCurveTo(-110, 360, -260, 420, -420, 620); g.lineTo(-900, 2200); g.lineTo(2600, 2200); g.closePath(); g.fillStyle = skin('#ffd0b6'); g.fill();
     const b = g.createRadialGradient(400, 150, 10, 400, 150, 210); b.addColorStop(0, 'rgba(255,150,130,.32)'); b.addColorStop(1, 'rgba(255,150,130,0)'); g.fillStyle = b; g.fillRect(190, -60, 420, 420); // ほっぺ
@@ -904,14 +1323,15 @@ const drawEar = () => { // 右の耳を真上から。上が頭のてっぺん�
   g.save(); const o = at3(-6, 14, 40); g.translate(o.x, o.y); g.scale(o.s * 1.11, o.s * 1.11); const sh = g.createLinearGradient(20, 0, 84, 0); sh.addColorStop(0, 'rgba(84,44,48,.2)'); sh.addColorStop(1, 'rgba(84,44,48,0)'); earPath(); g.fillStyle = sh; g.fill(); g.restore();
   layer(0, () => {
     g.lineJoin = 'round'; g.lineCap = 'round'; const edge = skin('#e9ac91'), base = g.createLinearGradient(70, 0, 122, 0); base.addColorStop(0, skin('#ffe0cc')); base.addColorStop(1, skin('#ffd0b6')); earPath(); g.fillStyle = base; g.fill();
-    g.beginPath(); g.moveTo(120, -120); g.bezierCurveTo(172, -232, 108, -332, -22, -332); g.bezierCurveTo(-142, -332, -216, -240, -210, -120); g.bezierCurveTo(-205, -18, -170, 58, -146, 128); g.bezierCurveTo(-124, 192, -132, 246, -88, 282); g.bezierCurveTo(-32, 324, 46, 290, 66, 228); g.bezierCurveTo(74, 200, 82, 178, 94, 156); stroke(5, edge);
+    earLine([74, 200, 82, 178, 94, 156]); stroke(5, edge);
     g.beginPath(); g.moveTo(92, -196); g.bezierCurveTo(56, -298, -118, -304, -166, -186); g.bezierCurveTo(-198, -92, -150, 28, -128, 112); g.bezierCurveTo(-104, 196, -8, 214, 52, 166); g.bezierCurveTo(112, 116, 122, -108, 92, -196); g.closePath(); const inn = g.createLinearGradient(40, 0, 112, 0); inn.addColorStop(0, skin('#fbbfa3')); inn.addColorStop(1, skin('#ffd0b6')); g.fillStyle = inn; g.fill(); // 内側のくぼみ
     g.beginPath(); g.moveTo(-116, 104); g.bezierCurveTo(-152, 40, -160, -60, -132, -122); g.bezierCurveTo(-106, -178, -38, -208, 34, -200); stroke(32, skin('#ffe0cc')); // 内側のひだは1本だけ
-    const w = g.createRadialGradient(0, 0, 112, 0, 0, 158); w.addColorStop(0, skin('#f3b198')); w.addColorStop(1, 'rgba(243,177,152,0)'); g.fillStyle = w; g.beginPath(); g.arc(0, 0, 158, 0, TAU); g.fill();
+    if (LEVELS[level - 1].look.ring) { g.beginPath(); g.arc(-34, 306, 26, -.6, 3.9); stroke(13, '#8a5a1c'); stroke(8, '#ffcf5c'); g.beginPath(); g.arc(-34, 306, 26, 1.9, 2.7); stroke(3, '#fff3cf'); }
+    const w = g.createRadialGradient(0, 0, 112, 0, 0, 158); w.addColorStop(0, skin('#f3b198')); w.addColorStop(1, tint('#f3b198') + '00'); g.fillStyle = w; g.beginPath(); g.arc(0, 0, 158, 0, TAU); g.fill();
   });
   layer(-14, () => { // 穴のすぐ脇の出っぱり（耳珠）
     const bump = () => { g.beginPath(); g.moveTo(190, -104); g.bezierCurveTo(132, -98, 108, -58, 110, -8); g.bezierCurveTo(112, 48, 138, 88, 190, 96); g.closePath(); }, sh = g.createLinearGradient(100, 0, 150, 0); sh.addColorStop(0, 'rgba(150,84,74,.3)'); sh.addColorStop(1, 'rgba(150,84,74,0)');
-    g.save(); g.translate(-7, 5); bump(); g.fillStyle = sh; g.fill(); g.restore(); const q = g.createLinearGradient(110, 0, 190, 0); q.addColorStop(0, skin('#ffe0cc')); q.addColorStop(1, 'rgba(255,208,182,0)'); bump(); g.fillStyle = q; g.fill(); g.beginPath(); g.moveTo(148, -92); g.bezierCurveTo(118, -74, 108, -42, 110, -8); g.bezierCurveTo(111, 32, 124, 62, 150, 82); g.lineCap = 'round'; stroke(5, skin('#e9ac91'));
+    g.save(); g.translate(-7, 5); bump(); g.fillStyle = sh; g.fill(); g.restore(); const q = g.createLinearGradient(110, 0, 190, 0); q.addColorStop(0, skin('#ffe0cc')); q.addColorStop(1, tint('#ffd0b6') + '00'); bump(); g.fillStyle = q; g.fill(); g.beginPath(); g.moveTo(148, -92); g.bezierCurveTo(118, -74, 108, -42, 110, -8); g.bezierCurveTo(111, 32, 124, 62, 150, 82); g.lineCap = 'round'; stroke(5, skin('#e9ac91'));
   });
 };
 // 光。目の近くは明るく、少し先から暗くなる。道具の先の明かりは近くの壁だけを照らす
@@ -920,12 +1340,12 @@ const daylight = (z        , facing        ) => DIM + bright * .12 + fall(z - ca
 const lampAt = (x        , y        , z        , nx        , ny        , nz        ) => { const dx = lamp.x - x, dy = lamp.y - y, dz = lamp.z - z, d2 = dx * dx + dy * dy + dz * dz + 260; return lamp.k * Math.max(0, .25 + .75 * (dx * nx + dy * ny + dz * nz) / Math.sqrt(d2)) * 1.25 / (1 + d2 / 4600); };
 let odd = false, walled           = [], last                                                                                  = null; // 重いときは、壁を1コマおきに塗る
 const PX = 230, LAY = 30, pad = document.createElement('canvas'); pad.width = pad.height = PX; const pg = pad.getContext('2d') , img = pg.createImageData(PX, PX);
-const SHADE = [66, 45, 51], WALL = [244, 184, 157], INNER = [226, 154, 134], WARM = [255, 233, 206], HOT = [255, 132, 126];
+const SHADE = [66, 45, 51], HOT = [255, 132, 126];
 const F10 = 14, tab = new Float64Array((LAY + 1) * F10); // 深さごとの [中心x, 中心y, 半径（画面）, 軸x, 軸y, 半径, 目からの深さ, 曲がりx, 曲がりy, 広がり, ふちの丸み, 明るさ, 手前のふちの陰, 奥の色]
 const paintWall = (x0        , y0        , w        , h        ) => { // 穴の壁を小さい絵に1点ずつ塗り、引きのばす。壁の深さと向きから明るさを決めるので、筒に見える
-  const key = [x0, y0, w, h, cam.x, cam.y, cam.z, eye.x, eye.y, OX, OY, Z * 400, lamp.x, lamp.y, lamp.z, lamp.k * 200, bright * 200, sore * 200, pain * 200, clench * 200, puff, T.light, level]; // 壁の色を決めるもの全部。目に見えない差しかなければ、前の絵のまま
+  const key = [x0, y0, w, h, cam.x, cam.y, cam.z, eye.x, eye.y, OX, OY, Z * 400, lamp.x, lamp.y, lamp.z, lamp.k * 200, bright * 200, sore * 200, pain * 200, clench * 200, puff, T.light, level]; // 壁の色を決めるもの全部（見た目 look は level で決まる）。目に見えない差しかなければ、前の絵のまま
   odd = !odd; g.imageSmoothingEnabled = true; if (last && (lag > 24 && odd || key.every((v, i) => Math.abs(v - walled[i]) < NEAR))) { g.drawImage(pad, 0, 0, last.nx, last.ny, last.x0, last.y0, last.w, last.h); return; }
-  walled = key; inked(pad); const { sqrt, sin } = Math, cz = cam.z, dusk = 1 - bright * .45, wavy = .055 * (1 - bright), st = Math.max(sqrt(w * h / 12500), w / PX, h / PX), nx = Math.min(PX, Math.ceil(w / st)), ny = Math.min(PX, Math.ceil(h / st)), D = img.data, hot = Math.min(1, sore * .5 + pain * .25) * .5, base = DIM + bright * .12, lx = lamp.x, ly = lamp.y, lz = lamp.z - cam.z, lk = lamp.k * 1.25, [s0, s1, s2] = SHADE, [h0, h1, h2] = HOT, t = tab, W3 = F10 * LAY; last = { nx, ny, x0, y0, w: nx * st, h: ny * st };
+  walled = key; inked(pad); const WALL = hex(deepTint('#f4b89d')), INNER = hex(deepTint('#e29a86')), WARM = hex(deepTint('#ffe9ce')), { sqrt, sin } = Math, cz = cam.z, dusk = 1 - bright * .45, wavy = .055 * (1 - bright), st = Math.max(sqrt(w * h / 12500), w / PX, h / PX), nx = Math.min(PX, Math.ceil(w / st)), ny = Math.min(PX, Math.ceil(h / st)), D = img.data, hot = Math.min(1, sore * .5 + pain * .25) * .5, base = DIM + bright * .12, lx = lamp.x, ly = lamp.y, lz = lamp.z - cam.z, lk = lamp.k * 1.25, [s0, s1, s2] = SHADE, [h0, h1, h2] = HOT, t = tab, W3 = F10 * LAY; last = { nx, ny, x0, y0, w: nx * st, h: ny * st };
   const zn = Math.max(0, cam.z - 300), zf = Math.min(END, cam.z + SEE + 60), mouth = 1 - smooth(0, 200, cam.z);
   for (let i = 0; i <= LAY; i++) { const z = zn + (zf - zn) * (i / LAY) ** 1.35, [ax, ay] = axis(z), q = at3(ax, ay, z), r = radius(z), z0 = Math.max(0, z - 30), [bx, by] = axis(z0 + 60), [cx, cy] = axis(z0), d = z - cam.z; t.set([q.x, q.y, r * q.s, ax, ay, r, d, (bx - cx) / 60, (by - cy) / 60, (radius(Math.min(END, z0 + 60)) - radius(z0)) / 60, (1 - smooth(0, 34, z)) * .9, fall(d), mouth * .4 * smooth(4, 60, z) * (1 - smooth(70, 230, z)), smooth(0, 260, d)], i * F10); }
   const dist = (o        , x        , y        ) => { const a = x - t[o], b = y - t[o + 1]; return a * a + b * b - t[o + 2] * t[o + 2]; }, rim = zn > 0 ? 1e9 : t[2] * 1.05; let a = 0;
@@ -944,7 +1364,7 @@ const paintWall = (x0        , y0        , w        , h        ) => { // 穴の�
 const drawHole = () => {
   const hot = clamp(sore * .5 + pain * .25, 0, 1), m = turn ? .3 : .02, X0 = -W * m, Y0 = -H * m, X1 = W * (1 + m), Y1 = H * (1 + m); g.save();
   if (cam.z < 300) {
-    const a = at3(0, 0, 0), R0 = radius(0) * a.s * 1.06, rim = ringAt(0), lip = g.createLinearGradient(a.x - R0 * .7, a.y - R0 * .7, a.x + R0 * .7, a.y + R0 * .7); lip.addColorStop(0, mix('#eeb096', '#ff9a92', hot * .5)); lip.addColorStop(.5, mix('#ffd3bc', '#ff9a92', hot * .5)); lip.addColorStop(1, mix('#fff0e2', '#ff9a92', hot * .5)); loopPath(rim); g.lineJoin = 'round'; stroke(17 * a.s, lip); // ふちの厚み。左上は陰、右下は光を受ける
+    const a = at3(0, 0, 0), R0 = radius(0) * a.s * 1.06, rim = ringAt(0), lip = g.createLinearGradient(a.x - R0 * .7, a.y - R0 * .7, a.x + R0 * .7, a.y + R0 * .7); lip.addColorStop(0, mix(tint('#eeb096'), '#ff9a92', hot * .5)); lip.addColorStop(.5, mix(tint('#ffd3bc'), '#ff9a92', hot * .5)); lip.addColorStop(1, mix(tint('#fff0e2'), '#ff9a92', hot * .5)); loopPath(rim); g.lineJoin = 'round'; stroke(17 * a.s, lip); // ふちの厚み。左上は陰、右下は光を受ける
     loopPath(rim); g.clip(); const x0 = Math.max(X0, a.x - R0 * 1.03), y0 = Math.max(Y0, a.y - R0 * 1.03); paintWall(x0, y0, Math.min(X1, a.x + R0 * 1.03) - x0, Math.min(Y1, a.y + R0 * 1.03) - y0);
   } else paintWall(X0, Y0, X1 - X0, Y1 - Y0);
   const blush = (a        , z        , al        , r        ) => { const o = at3(...spot(a, z)), rr = r * o.s, gr = g.createRadialGradient(o.x, o.y, 3, o.x, o.y, rr); gr.addColorStop(0, `rgba(255,96,100,${al})`); gr.addColorStop(.5, `rgba(255,112,112,${al * .5})`); gr.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = gr; g.fillRect(o.x - rr, o.y - rr, rr * 2, rr * 2); };
@@ -1042,7 +1462,7 @@ return {
   lift() { if (walk || idle > .6) { tip.tx = tip.sx; tip.ty = tip.sy; } tip.on = false; on = null; for (const i of held()) if (outside()) deliver(i, tip.sx, tip.sy); }, swap() { this.lift(); for (const i of held()) sink(i, 0); }, // 耳かきに乗ったものは、指を離しても落ちない
   go(way        ) { if (phase === 'play' && !turn && !walk) { walked = true; depart(way > 0 ? ahead() : behind() ?? Math.max(0, cam.z - 220)); } }, // 「奥へ」「手前へ」
   chip: (r        ) => make('flake', 0, 0, r, Math.random, { where: 'gone' })         ,
-  update(i             , gone         ) { if (i.kind === 'big') { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; } if (gone) { i.where = 'gone'; glow = 1; if (i.kind === 'big' && level < 5) tank = rule().tank; if (i.kind === 'big') peekT = .45; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
+  update(i             , gone         ) { if (i.kind === 'big') { const s = side.state(i); i.hp = s.hp; i.z = i.z0 = PLUGS[i.plug].z + Math.min(60, (s.top - PLUGS[i.plug].top) * DEEP); i.len = s.len * DEEP; } if (gone) { i.where = 'gone'; glow = 1; if (i.kind === 'big') tank = full(); if (i.kind === 'big') peekT = .45; const p = place(i); ring(...p, 90, .5); spark(...p, 10, 160); } }, // 断面で進んだぶんを、上からの絵に映す
   get walking() { return walk; }, get peeking() { return peekT > 0; }, get cam() { return cam; }, get tip() { return tip; }, get items() { return items; }, get zoom() { return zoom; }, get S() { return S; }, get O() { return [OX, OY]; }, get rim() { return rimR(); }, get fv() { return fv; }, get pain() { return pain; }, get lamp() { return lamp; }, at3, axis, wall, radius, outside, wallAt, T,
 };
 })();
@@ -1050,6 +1470,8 @@ return {
 // ── 壁の正面: 貼りついた薄いものを、端からつまんで折り返す ───────────────────
 // 膜は細かい点の集まり。点ごとに、壁へのくっつき（hp）を持つ。つまむと、指とつまんだ所の真ん中に折り目ができ、折り目の手前の点からはがれていく
 const film = (() => {
+let froth                                        = [], springT = 0, twitch = 0; // 泡、ばねのピンセットが次にゆれるまで、ゆれている度合い
+let damp = 0; // 綿棒がふくんでいる液
 const T = SHEET, Q = 2, PAD = 14; // Q: 絵の細かさ、PAD: まわりの余白
 
 
@@ -1090,7 +1512,7 @@ const paint = (f      , r      ) => { // 乾いた蜜のような、割れやす
 const cover = () => { films.forEach((f, i) => { for (const c of f.cells) c.under = films.slice(i + 1).some(o => o.cells.some(q => Math.abs(q.x + o.x - c.x - f.x) < T.step * .8 && Math.abs(q.y + o.y - c.y - f.y) < T.step * .8)); }); };
 
 const open = (i       , done            ) => { // 途中で上からに戻ったものは、続きから
-  cur = i; onDone = done; i.films ??= i.spec.map((d, k) => make(d, i.seed + k * 101)); films = i.films; told = {}; pin = flop = null; drops = []; bits = []; rings = []; reds = []; shake = tense = nextT = fv = pain = scrT = 0; clenchT = 9; tip.on = moved = false; tip.x = tip.tx = 130; tip.y = tip.ty = 150; idle = 9; cover();
+  cur = i; onDone = done; i.films ??= i.spec.map((d, k) => make(d, i.seed + k * 101)); films = i.films; told = {}; pin = flop = null; damp = 0; froth = []; springT = twitch = 0; drops = []; bits = []; rings = []; reds = []; shake = tense = nextT = fv = pain = scrT = 0; clenchT = 9; tip.on = moved = false; tip.x = tip.tx = 130; tip.y = tip.ty = 150; idle = 9; cover();
   say(films.length > 1 ? `${films.length}枚が重なっている` : films.some(f => f.seams.length) ? '薄いすじが入っている' : 'ふちを浮かせてから、つまんではがす', 4);
 };
 const crumb = (x        , y        , n        , pow        ) => { for (let i = 0; i < n && bits.length < 90; i++) { const a = Math.random() * TAU, v = pow * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - pow * .3, r: 1.2 + Math.random() * 2.6, t: 0, k: Math.random() }); } };
@@ -1143,11 +1565,12 @@ const sweep = (all         ) => { while (scraps >= T.scrap || all && scraps > 0)
 
 const step = (dt        ) => {
   idle = tip.on ? 0 : idle + dt; if (idle > .7) { tip.tx = 130; tip.ty = 150; } clenchT += dt; for (const r of reds) r.k -= dt * .4; reds = reds.filter(r => r.k > 0); // 手を離しているあいだは、道具をよけておく
-  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); tip.x += (tip.tx - tip.x) * Math.min(1, dt * 40); tip.y += (tip.ty - tip.y) * Math.min(1, dt * 40);
+  const raw = tip.on ? Math.hypot(tip.tx - tip.lx, tip.ty - tip.ly) / dt : 0; tip.lx = tip.tx; tip.ly = tip.ty; fv += (Math.min(raw, 2400) - fv) * Math.min(1, dt * 9); if (tip.on && tool === 1 && has('motor')) fv = Math.max(fv, GEAR.motor); tip.x += (tip.tx - tip.x) * Math.min(1, dt * 40); tip.y += (tip.ty - tip.y) * Math.min(1, dt * 40);
   if (pin) {
     const p = pin, f = p.f, vx = tip.x - f.x - p.x - p.sx, vy = tip.y - f.y - p.y - p.sy, m = Math.hypot(vx, vy), k = Math.min(1, dt * 14 * smooth(4, 20, m)); // 折り返す向きは、指の向きに少し遅れて変わる
     if (m > 3) { if (!p.nx && !p.ny) { p.nx = vx / m; p.ny = vy / m; } const turn = k * (p.swayT < .5 ? .25 : 1); p.nx += (vx / m - p.nx) * turn; p.ny += (vy / m - p.ny) * turn; const q = Math.hypot(p.nx, p.ny) || 1; p.nx /= q; p.ny /= q; }
     p.mx += (tip.x - p.mx) * Math.min(1, dt * 5); p.my += (tip.y - p.my) * Math.min(1, dt * 5); p.swayT += dt; const lat = -(tip.x - p.mx) * p.ny + (tip.y - p.my) * p.nx; if (Math.abs(lat) > T.sway && Math.sign(lat) !== p.side) { if (p.side && p.swayT > .05 && p.swayT < .7) rock(p, Math.abs(lat) > T.swayMax || fv > 900); p.side = Math.sign(lat); p.swayT = 0; }
+    if (has('spring')) { if (fv < GEAR.rest && p.D > 6 && p.tearT < .2) { springT += dt; if (springT > GEAR.twitch) { springT = 0; twitch = 1; rock(p, false); } } else springT = 0; }
     const D = Math.max(0, (vx * p.nx + vy * p.ny) / 2), s = (c      ) => (c.x - p.x) * p.nx + (c.y - p.y) * p.ny; let block = 1e9; for (const c of f.cells) if (c.hp > 0) block = Math.min(block, s(c)); const to = clamp(block - 5, 0, D);
     p.d += (to - p.d) * Math.min(1, dt * 26); if (p.d > block - 4) p.d = Math.max(0, block - 4); p.D = D; p.strain = Math.max(0, D - to);
     let wet = 0, n = 0, ix = 0, iy = 0; for (const c of f.cells) if (c.hp > 0) { const q = Math.hypot(c.x - p.x, c.y - p.y) || 1; if (q < 80) { ix += (c.x - p.x) / q; iy += (c.y - p.y) / q; } } const inn = (ix * p.nx + iy * p.ny) / (Math.hypot(ix, iy) || 1), rate = T.peel * Math.min(p.strain, T.limit) * smooth(-.05, .3, ix || iy ? inn : 1) * dt; // 膜の外へ引いても、めくれない
@@ -1163,15 +1586,20 @@ const step = (dt        ) => {
   for (const f of films) if (!loose(f)) { for (const c of f.cells) if (c.wet > .35 && c.hp > 0) { const to = c.dot ? T.steepDot : T.steepTo; if (c.hp > to) c.hp = Math.max(to, c.hp - dt * T.steep); } } // 液は、少し待つとしみて、ひとりでに浮いてくる
   if (flop && (flop.d -= dt * 260) <= 0) flop = null;
   if (tool === 1 && tip.on && clenchT > ABOVE.shut) scrape(dt); else snd.loop('scrape', 0);
+  if (tool === 4 && tip.on) { // 綿棒: なでた所だけを、少ない液で広くぬらす。破れない
+    let need = 0; for (const f of films) for (const c of f.cells) if (!c.under && c.wet < .8 && Math.hypot(c.x + f.x - tip.x, c.y + f.y - tip.y) < SWAB.film) { if (damp <= 0) { need++; continue; } const v = Math.min(damp, dt * SWAB.soak); c.wet += v; damp -= v; }
+    if (need) { if (tank > 0) { tank--; damp = SWAB.spread; snd.drop(); } else if (hintT <= 0) say('液を使い切った。あとは、ほかの道具で浮かせる', 3); }
+  }
   if (tool === 0 && tip.on && tank > 0) { tip.dt -= dt; if (tip.dt <= 0) { tip.dt = .28; tank--; drops.push({ x: tip.x, y: tip.y + 6, t: 0 }); } } else if (tool === 0 && tip.on && hintT <= 0) say('液を使い切った。あとは、ほかの道具で浮かせる', 3);
-  for (const d of drops) if ((d.t += dt) > .16 && !d.hit) { d.hit = 1; snd.drop(); rings.push({ x: d.x, y: d.y + 14, t: 0, r: 26, wet: 1 }); for (const f of films) for (const c of f.cells) { const q = Math.hypot(c.x + f.x - d.x, c.y + f.y - d.y - 14); if (q < T.drop) c.wet = Math.min(1, c.wet + T.soak * (1.2 - q / T.drop)); } }
+  for (const d of drops) if ((d.t += dt) > .16 && !d.hit) { d.hit = 1; snd.drop(); rings.push({ x: d.x, y: d.y + 14, t: 0, r: 26, wet: 1 }); for (const f of films) for (const c of f.cells) { const q = Math.hypot(c.x + f.x - d.x, c.y + f.y - d.y - 14); if (q < T.drop) c.wet = Math.min(1, c.wet + T.soak * (1.2 - q / T.drop)); } if (has('foam')) froth.push({ x: d.x, y: d.y + 14, t: 0 }); }
+  for (const q of froth) { q.t += dt; const r = T.drop + q.t * GEAR.frothGrow; for (const f of films) for (const c of f.cells) if (!c.under && Math.hypot(c.x + f.x - q.x, c.y + f.y - q.y) < r) c.wet = Math.min(1, c.wet + dt * GEAR.frothFilm); if (Math.random() < dt * 9) snd.fizz(); } froth = froth.filter(q => q.t < GEAR.bubble); twitch *= Math.exp(-dt * 9);
   drops = drops.filter(d => !d.hit); for (const b of bits) { b.t += dt; b.vy += 420 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } bits = bits.filter(b => b.t < 1.4); for (const r of rings) r.t += dt * 2; rings = rings.filter(r => r.t < 1); shake *= Math.exp(-dt * 9);
   sweep(!films.length); if (!films.length && (nextT += dt) > .45) { nextT = -1e9; onDone(); }
 };
 
 // 正面から見た穴の壁。明かりの丸い光と、奥と手前の暗がりだけ
-let wall                                                        = null; const drawWall = () => {
-  if (!wall || wall.W !== W || wall.H !== H) { const c = canvas(W, H), p = c.getContext('2d') ; wall = { c, W, H }; p.fillStyle = '#f2bda1'; p.fillRect(0, 0, W, H); for (const [x, y, rx, ry, a] of [[-.1, .3, .5, .16, '#f8cdb2'], [.95, .62, .6, .2, '#eab092'], [.3, .9, .7, .14, '#e6a98c']]                                              ) { p.beginPath(); p.ellipse(x * W, y * H, rx * W, ry * H, -.12, 0, TAU); p.fillStyle = a; p.globalAlpha = .55; p.fill(); } p.globalAlpha = 1; const R = Math.hypot(W, H) * .56, v = p.createRadialGradient(OX, OY, R * .22, OX, OY, R); v.addColorStop(0, 'rgba(255,236,210,.45)'); v.addColorStop(.4, 'rgba(240,186,158,0)'); v.addColorStop(.74, 'rgba(120,72,70,.5)'); v.addColorStop(1, 'rgba(66,45,51,.95)'); p.fillStyle = v; p.fillRect(0, 0, W, H); }
+let wall                                                                    = null; const drawWall = () => {
+  if (!wall || wall.W !== W || wall.H !== H || wall.look !== LEVELS[level - 1].look) { const c = canvas(W, H), p = c.getContext('2d') ; wall = { c, W, H, look: LEVELS[level - 1].look }; p.fillStyle = deepTint('#f2bda1'); p.fillRect(0, 0, W, H); for (const [x, y, rx, ry, a] of [[-.1, .3, .5, .16, '#f8cdb2'], [.95, .62, .6, .2, '#eab092'], [.3, .9, .7, .14, '#e6a98c']]                                              ) { p.beginPath(); p.ellipse(x * W, y * H, rx * W, ry * H, -.12, 0, TAU); p.fillStyle = deepTint(a); p.globalAlpha = .55; p.fill(); } p.globalAlpha = 1; const R = Math.hypot(W, H) * .56, v = p.createRadialGradient(OX, OY, R * .22, OX, OY, R); v.addColorStop(0, 'rgba(255,236,210,.45)'); v.addColorStop(.4, 'rgba(240,186,158,0)'); v.addColorStop(.74, 'rgba(120,72,70,.5)'); v.addColorStop(1, 'rgba(66,45,51,.95)'); p.fillStyle = v; p.fillRect(0, 0, W, H); }
   g.drawImage(wall.c, 0, 0, W, H);
 };
 const tmps = new Map                           (), half = (x        , y        , nx        , ny        , d        , side        ) => { const M = 900, p = (s        , u        )                   => [x + nx * s - ny * u, y + ny * s + nx * u]; g.beginPath(); g.moveTo(...p(d, -M)); g.lineTo(...p(d, M)); g.lineTo(...p(side * M, M)); g.lineTo(...p(side * M, -M)); g.closePath(); };
@@ -1187,7 +1615,7 @@ const flap = (f      , { x, y, nx, ny, d, D }      ) => { // 折り返した所�
 const shaded = new WeakMap                                                          (), drawFront = (f      ) => { // 膜と、壁に落ちる影。ぼかしは重いので、影をつけた絵を作っておき、膜が変わるまで使い回す
   const put = (p                          ) => { p.shadowColor = 'rgba(96,48,36,.5)'; p.shadowBlur = 5 * S * DPR; p.shadowOffsetX = 1.5 * S * DPR; p.shadowOffsetY = 3.5 * S * DPR; p.drawImage(f.front, -f.w, -f.h, f.w * 2, f.h * 2); };
   if (g !== screen || !calm && shake > .002) { g.save(); put(g); g.restore(); return; }
-  const k = S * DPR, x = (OX + f.x * S) * DPR, y = (OY + f.y * S) * DPR, m = Math.ceil(20 * k), X = Math.floor(x - f.w * k) - m, Y = Math.floor(y - f.h * k) - m, key = [k, x, y, inkOf.get(f.front) ?? 0].join(); let q = shaded.get(f.front);
+  const at = g.getTransform(), k = S * DPR, x = at.e, y = at.f, m = Math.ceil(20 * k), X = Math.floor(x - f.w * k) - m, Y = Math.floor(y - f.h * k) - m, key = [k, x, y, inkOf.get(f.front) ?? 0].join(); let q = shaded.get(f.front);
   if (q?.key !== key) { const c = q?.c ?? document.createElement('canvas'), p = c.getContext('2d') ; c.width = Math.ceil(f.w * 2 * k) + m * 2; c.height = Math.ceil(f.h * 2 * k) + m * 2; p.setTransform(k, 0, 0, k, x - X, y - Y); put(p); q = { c, key }; shaded.set(f.front, q); }
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(q.c, X, Y); g.restore();
 };
@@ -1195,20 +1623,23 @@ const drawFilm = (f      ) => {
   g.save(); g.translate(f.x, f.y); const p = pin?.f === f ? pin : flop?.f === f ? flop : null, folds         = p ? (p.d > .5 ? [p] : []) : f.ends.filter(e => e.cell.hp <= 0 && e.cell.skin > 0 && !e.cell.under).map(e => { const near = clamp(1 - Math.hypot(e.x + f.x - tip.x, e.y + f.y - tip.y) / 90, 0, 1), d = 11 + Math.sin(clock * 2.2 + e.t) * (calm ? 0 : 1.2) + near * 3; return { ...e, d, D: d * .95 }; });
   g.save(); for (const e of folds) { half(e.x, e.y, e.nx, e.ny, e.d, 1); g.clip(); } drawFront(f);
   g.save(); if (f.rim.length) { g.beginPath(); f.rim.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q.x, q.y)); g.closePath(); g.clip(); } for (const [lo, hi, al] of [[-1e9, 0, .46], [0, .35, .3], [.35, .7, .2], [.7, .97, .1]]) { g.beginPath(); for (const c of f.cells) if (c.hp > lo && c.hp <= hi && !(p && (c.x - p.x) * p.nx + (c.y - p.y) * p.ny < p.d)) { const q = T.step * (c.near.length < 8 ? .62 : .74); g.moveTo(c.x + q, c.y); g.arc(c.x, c.y, q, 0, TAU); } g.fillStyle = `rgba(255,250,226,${al})`; g.fill(); } g.restore(); // 浮いた所は、白っぽく透ける
+  if (carry('light')) { g.beginPath(); for (const c of f.cells) { const edge = c.near.length < 4 || c.near.some(q => q.hp <= 0); if (c.hp <= 0 || !edge && (Math.round(c.x / T.step) % 3 || Math.round(c.y / T.step) % 3)) continue; const r = edge ? 1 + 1.6 * c.hp : 1.8; g.moveTo(c.x + r, c.y); g.arc(c.x, c.y, r, 0, TAU); } g.fillStyle = 'rgba(255,248,222,.8)'; g.fill(); } // 耳のライト: まだ貼りついている所が、点で透ける
   for (const c of f.cells) if (c.wet > .15 && c.hp > 0) { g.beginPath(); g.arc(c.x, c.y, T.step * .78, 0, TAU); g.fillStyle = `rgba(196,112,24,${c.wet * .3})`; g.fill(); }
   if (p && (tense > T.warn || pin && pin.tearT > 0)) { const give = pin ? pin.tearT / T.stretch : 0, k = Math.max(clamp((tense - T.warn) / (1 - T.warn), 0, 1) * .55, give > 0 ? .55 + give * .45 : 0), wide = 24 + give * 26; for (const c of f.cells) { const s = (c.x - p.x) * p.nx + (c.y - p.y) * p.ny - p.d; if (s > -3 && s < wide) { g.beginPath(); g.arc(c.x, c.y, T.step * .72, 0, TAU); g.fillStyle = `rgba(255,253,238,${k * .9 * (1 - Math.max(0, s) / wide)})`; g.fill(); } }
     if (give > T.creak) for (let i = 0; i < 9; i++) { const u = (i - 4) * 17 + Math.sin(i * 7.3) * 6, len = (give - T.creak) / (1 - T.creak) * (13 + Math.sin(i * 3.1) * 7), at = (a        , q        )                   => [p.x + p.nx * (p.d + a) - p.ny * q, p.y + p.ny * (p.d + a) + p.nx * q]; g.beginPath(); g.moveTo(...at(0, u)); g.lineTo(...at(len * .5, u + 4)); g.lineTo(...at(len, u - 2)); g.lineCap = 'round'; stroke(2.2, '#8a4c18'); } } // 細かいひび
   g.restore(); for (const e of folds) flap(f, e); g.restore();
 };
-const drawTool = () => { const x = tip.x, y = tip.y, ex = x + 150, ey = y + 520; g.lineCap = 'round'; g.lineJoin = 'round';
+const drawTool = () => { const buzzing = !calm && tip.on && tool === 1 && has('motor'), x = tip.x + (buzzing ? Math.sin(clock * 95) * 1.4 : calm ? 0 : Math.sin(clock * 70) * twitch * 4), y = tip.y, ex = x + 150, ey = y + 520; g.lineCap = 'round'; g.lineJoin = 'round';
   if (tool === 3) { const gap = pin ? 1.5 : 9, j = pin && tense > T.warn && !calm ? (Math.random() - .5) * tense * 3 : 0; g.save(); g.translate(j, j * .6); for (const [d, c1] of [[1, '#8fc7c9'], [-1, '#cdeeea']]                      ) for (const [w, c] of [[13, '#3a6f78'], [8.5, c1]]                      ) { g.beginPath(); g.moveTo(x + d * gap * .5, y); g.quadraticCurveTo(x + 24 + d * (gap + 9), y + 90, x + 84 + d * 8, y + 270); g.lineTo(ex, ey); stroke(w, c); } g.restore(); }
   else if (tool === 1) { for (const [w, c] of [[14, '#8a5a2a'], [9.5, '#ecc680'], [3, '#fcebc6']]                      ) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y + 110, ex, ey); stroke(w, c); } g.beginPath(); g.ellipse(x, y, 13, 9.5, .3, 0, TAU); g.fillStyle = '#f5d596'; g.fill(); stroke(2.4, '#8a5a2a'); g.beginPath(); g.ellipse(x, y + 1, 8, 5, .3, 0, TAU); g.fillStyle = '#cf9f55'; g.fill(); }
+  else if (tool === 4) { for (const [w, c] of [[10, '#6f9aa0'], [6.5, '#e8f6f4']]                      ) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y + 110, ex, ey); stroke(w, c); } g.beginPath(); g.ellipse(x, y, 13, 19, -.2, 0, TAU); g.fillStyle = mix('#fffdf8', '#a9dcec', clamp(damp / SWAB.spread, 0, 1)); g.fill(); stroke(2.6, '#a9b9b8'); }
   else if (tool === 0) { for (const [w, c] of [[23, 'rgba(8,50,64,.5)'], [18, 'rgba(215,244,250,.8)'], ...(tank > 0 ? [[11, 'rgba(76,190,224,.9)']] : [])]                      ) { g.beginPath(); g.moveTo(x + 9, y + 26); g.quadraticCurveTo(x + 40, y + 130, ex, ey); stroke(w, c); } g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10, y + 26); stroke(7, '#d6f3f8'); }
   else { for (const [w, c] of [[24, '#1c5a60'], [18, '#3fbdb6']]                      ) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 24, y + 120, ex, ey); stroke(w, c); } g.beginPath(); g.arc(x, y, 14, 0, TAU); g.fillStyle = '#ff9468'; g.fill(); stroke(3, '#1c5a60'); }
 };
 const drawGuide = () => { if (moved || tip.on || tool !== 3 && tool !== 1) return; const f = films.at(-1), e = f?.ends.find(e => e.cell.hp <= 0 && !e.cell.under); if (!e) return; const t = calm ? .5 : (clock * .5) % 1, k = smooth(.15, .85, t) * 70, x = f .x + e.x, y = f .y + e.y, al = Math.sin(t * Math.PI); if (tool === 1) { const w = calm ? 0 : Math.sin(t * TAU * 3) * 20, q = 10 + t * 12; g.beginPath(); g.arc(x + e.nx * q - e.ny * w, y + e.ny * q + e.nx * w, 13, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4, `rgba(255,252,236,${al})`); return; } g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + e.nx * k, y + e.ny * k); stroke(5, `rgba(255,252,236,${al * .7})`); g.beginPath(); g.arc(x + e.nx * k, y + e.ny * k, 13, 0, TAU); g.fillStyle = `rgba(255,252,236,${al * .35})`; g.fill(); stroke(4, `rgba(255,252,236,${al})`); }; // つまんで折り返す動きを、最初だけ見せる
 const drawBody = () => { // 膜と、その上に散るもの
   for (const r of reds) { const q = g.createRadialGradient(r.x, r.y, 4, r.x, r.y, 90); q.addColorStop(0, `rgba(255,96,100,${r.k * .6})`); q.addColorStop(1, 'rgba(255,112,112,0)'); g.fillStyle = q; g.fillRect(r.x - 90, r.y - 90, 180, 180); } for (const f of films) drawFilm(f);
+  for (const q of froth) { const k = Math.min(1, q.t * 3) * clamp((GEAR.bubble - q.t) * 2, 0, 1), r = T.drop + q.t * GEAR.frothGrow; for (let j = 0; j < 22; j++) { const a = j * 2.4, u = r * Math.sqrt((j + .5) / 22); g.beginPath(); g.arc(q.x + Math.cos(a) * u, q.y + Math.sin(a) * u, (3 + j * 3 % 5) * k, 0, TAU); g.fillStyle = 'rgba(236,251,255,.7)'; g.fill(); stroke(1.1, 'rgba(120,190,212,.6)'); } }
   for (const r of rings) { g.beginPath(); g.arc(r.x, r.y, r.r * (1 - (1 - r.t) ** 3), 0, TAU); stroke((r.wet ? 3 : 9) * (1 - r.t), r.wet ? `rgba(150,232,255,${1 - r.t})` : `rgba(255,243,207,${(1 - r.t) * .8})`); } for (const b of bits) { g.globalAlpha = 1 - smooth(.9, 1.4, b.t); g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fillStyle = b.k > .5 ? '#f3d592' : '#d59b45'; g.fill(); } g.globalAlpha = 1; for (const d of drops) { g.beginPath(); g.arc(d.x, d.y + d.t * 80, 5, 0, TAU); g.fillStyle = '#8ee3fa'; g.fill(); }
 };
 const area = () => { if (pin || flop || rings.length || bits.length || drops.length || reds.length || !films.length) return undefined; const a = [1e9, 1e9, -1e9, -1e9]; for (const f of films) { a[0] = Math.min(a[0], f.x - f.w - 60); a[1] = Math.min(a[1], f.y - f.h - 60); a[2] = Math.max(a[2], f.x + f.w + 60); a[3] = Math.max(a[3], f.y + f.h + 60); } return a; }; // 膜だけが動いているときに、塗り直す範囲
@@ -1224,7 +1655,7 @@ return { open, make, draw, drawWall, clear() { films = []; cur = null; tears = s
 // ── 切り替わり: 大物を同じ所に置いたまま、耳がくるっと回って断面になる ──────────
 const layer2 = document.createElement('canvas'), g2 = layer2.getContext('2d') ;
 let here                     = null, spare = 0, was = 1; // here: いま近くで見ているもの、spare と was: 薄いものを取るあいだ取っておく、液の残りと道具
-const kit = () => carry('swab') && !(turn ? turn.i.kind === 'sheet' : mode === 'film') ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]; // いま使える道具。綿棒は、壁の正面では使わない
+const kit = () => carry('swab') ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]; // いま使える道具
 const view = (i             ) => i.kind === 'big' ? side : film;
 const enter = (i             ) => { here = i; if (i.kind === 'sheet') { film.open(i, () => { leave(i, true); }); spare = tank; if (rule().filmTank) tank = i.tank ?? rule().filmTank ; was = tool; tool = 1; } else side.open(i, () => { leave(i, true); }); snd.loop('scrape', 0); snd.loop('suck', 0); snd.turn(false); buzz(10); if (finger) finger.dead = true; above.lift(); turn = { i, dir: 1, t: 0, d: calm ? .001 : TURN.into, from: { ...above.seen(i) } }; if (i.kind === 'big') say(''); };
 const leave = (i             , gone         ) => { if (i.kind === 'big') side.keep(i); else { i.tank = tank; if (rule().filmTank) tank = spare; tool = was; } here = null; const to = view(i).anchor(i       ); if (finger) finger.dead = true; const from = { ...above.seen(i) }; above.update(i, gone); snd.loop('scrape', 0); snd.loop('suck', 0); snd.loop('slide', 0); snd.turn(true); mode = 'above'; turn = { i, dir: -1, t: 0, d: calm ? .001 : TURN.back, wait: gone && !calm ? .22 : 0, gone, to, from: gone ? from : { ...above.seen(i) } }; };
@@ -1241,8 +1672,8 @@ const THIN = SHEET.mm / MM * LONG; // 膜を並べるときの縮め方。大物
 const span = (i     ) => i.kind === 'film' ? i.w * THIN : i.kind === 'big' ? i.len * LONG + 6 : i.r * 2.3, tall = (i     ) => i.kind === 'film' ? i.h * THIN : i.kind === 'big' ? i.r * 2.2 * LONG : i.r * 2.3;
 const piece = (i     , k        ) => { if (i.kind === 'big') { g.save(); g.scale(k * LONG, k * LONG); side.drawLaid(i); g.restore(); } else if (i.kind === 'film') { const q = k * THIN, w = i.img.width / 2 * q, h = i.img.height / 2 * q; g.drawImage(i.img, -w / 2 - i.ox * q, -h / 2 - i.oy * q, w, h); } else above.sprite(i, i.r * k); }; // 取れたもの1つを、まん中を原点にして描く。大物は横に寝かせる
 let ui           = [];
-const TONGS = '壁側をつまんで1つずつ外す。頭をつまめば引ける', COTTON = 'ぬれた所にふれて、液を吸う。くっつきは取れない';
-const HELP                           = { above: ['小さいものをぬらす。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '小さいものを吸う。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '時間はかかるが、耳を痛がらせずに取れる'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く', TONGS, COTTON], bent: ['垂らした側を伝い、最初の皮でしみる。残りは少ない', 'こすった側に隙間ができる。両側だと細くなる', '左右にずらすと、隙間のある側へ塊が寄る', TONGS, COTTON], film: ['垂らして少し待つと、ふやけて浮いてくる', 'ふちをやさしくこすると、少しずつ浮く', '薄いものは、吸っても取れない', 'つまんで折り返す。左右に小さくゆすると、ほぐれる'] }, NAMES = ['液', '耳かき', '吸引', 'ピンセット', '綿棒'];
+const TONGS = '壁側をつまんで1つずつ外す。頭をつまめば引ける', COTTON = 'ねばる所と黒いこぶだけをぬらし、乾いた所のぬれは吸う';
+const HELP                           = { giant: ['すき間へ垂らすと、くっつきが弱くなる', '壁とのすき間に入れて、やさしくこする', '吸いつけて、左右にゆする。はがれたら、上へ引く', 'つまんで、左右にゆする。はがれたら、上へ引く', 'ふれた1か所だけに、液をしっかりしみこませる'], chain: ['すき間に垂らすと、すべりがよくなる', 'すき間のふちをやさしくこすって、はがす', '端を吸って引く。張ったままだと滑る', '端をつまんで、ゆっくり引き出す', 'すき間のふちをなでると、1滴がむだなくしみる'], above: ['小さいものをぬらす。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', '小さいものを吸う。「奥へ」で先へ進む', '小さいものは外へ出す。「奥へ」で先へ進む', 'ふれるだけで、いくつでもくっつく。そのまま外へ出す'], side: ['押しているあいだ垂れる。隙間があるほど奥へ届く', '壁との境目をやさしくこする。こげ茶の粒は頑固', '頭にくっつけて、そのまま上へ引き抜く', TONGS, COTTON], twin: ['垂らした側の、いちばん手前のこぶがふやけて縮む', '壁との境目をやさしくこすって、動くようにする', '頭にくっつけて、上へ引く。下へ押しもどせる', '頭をつまんで、上へ引く。下へ押しもどせる', 'ふれたこぶだけを、ふやかして縮める'], bent: ['垂らした側を伝い、最初の皮でしみる。残りは少ない', 'こすった側に隙間ができる。両側だと細くなる', '左右にずらすと、隙間のある側へ塊が寄る', TONGS, COTTON], film: ['垂らして少し待つと、ふやけて浮いてくる', 'ふちをやさしくこすると、少しずつ浮く', '薄いものは、吸っても取れない', 'つまんで折り返す。左右に小さくゆすると、ほぐれる', 'なでた所だけがふやける。少ない液で広くぬれる'] }, NAMES = ['液', '耳かき', '吸引', 'ピンセット', '綿棒'];
 const sheet = () => ({ x: 12, y: 54, s: 92 * U }); // ティッシュの場所
 const small = (i     ) => i.kind !== 'flake' ? .17 : Math.min(8, i.r * .42) / i.r; // ティッシュの上での縮め方
 const slot = (i     ) => { const { x, y, s } = sheet(), n = i.slot ; if (i.kind === 'flake') return { x: x + s * (.13 + (n % 5) * .185) + ((n * 7) % 3 - 1) * 1.5, y: y + s * (.13 + Math.floor(n % 15 / 5) * .15) + ((n * 5) % 3 - 1) * 1.5 };
@@ -1250,12 +1681,12 @@ const slot = (i     ) => { const { x, y, s } = sheet(), n = i.slot ; if (i.kind 
 const SHOW = 1 / 720; // 見せるときの縮め方。いつも同じ縮め方にして、大きいものは大きく見せる
 const showAt = () => { const w = Math.min(W - 24, 470 * U), h = 240 * U; return { x: (W - w) / 2, y: Math.max(168 * U, (H - 104 * U) * .46 - h / 2), w, h, k: (w - 26 * U) * SHOW / LONG }; };
 const drawShow = () => { // ティッシュの上に、同じ縮め方で置く。下の目もりは1cmごと
-  const { x, y, w, h, k } = showAt(), { i, t, d } = show , on = calm ? 1 : smooth(0, .16, t), off = smooth(d - .16, d, t), a = on * (1 - off), cx = W / 2, my = y + h * .5 - 12 * U, mm = Math.round(i.mm * (calm ? 1 : smooth(.16, .62, t))), L = i.len * k * LONG; if (a <= 0) return;
+  const { x, y, w, h, k } = showAt(), { i, t, d } = show , on = calm ? 1 : smooth(0, .16, t), off = smooth(d - .16, d, t), a = on * (1 - off), cx = W / 2, my = y + h * .5 - 12 * U, mm = sizeText(i, calm ? 1 : smooth(.16, .62, t)), L = i.len * k * LONG; if (a <= 0) return;
   g.save(); g.globalAlpha = a; if (i.grade > 1 && !calm) { g.save(); g.translate(cx, my); g.rotate(t * .25); for (let q = 0; q < 12; q++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(0, 0); g.lineTo(-34 * U, -330 * U); g.lineTo(34 * U, -330 * U); g.closePath(); g.fillStyle = 'rgba(255,226,150,.26)'; g.fill(); } g.restore(); } // とんでもなく大きいときだけ、後ろに光がさす
   g.translate(cx, my); g.scale(lerp(.94, 1, on), lerp(.94, 1, on)); g.translate(-cx, -my); tissue(x, y, w, h);
   if (SIZES[i.grade]) text(SIZES[i.grade], cx, y + 24 * U, (i.grade > 1 ? 23 : 19) * U, '#c2561c', 'center', BIG, 400);
-  const x0 = cx - L / 2, yy = y + h - 68 * U, u = k * LONG / MM * 10; g.beginPath(); g.moveTo(x0, yy); g.lineTo(x0 + L, yy); for (let q = 0; q * u <= L + 1; q++) { g.moveTo(x0 + q * u, yy - 5 * U); g.lineTo(x0 + q * u, yy + 5 * U); } g.lineCap = 'round'; stroke(2 * U, '#d9b9a2');
-  text(show .record ? `${mm}mm　これまでで一番長い` : `${mm}mm`, cx, yy + 21 * U, 18 * U, '#3a1d12', 'center', BIG, 400); text(`まるごと　+${yen(points(i))}点`, cx, yy + 47 * U, 17 * U, '#c2561c', 'center', BIG, 400); g.restore();
+  const x0 = cx - L / 2, yy = y + h - 68 * U, u = k * LONG * (i.cm ? 10 * i.len / i.cm : 10 / MM); g.beginPath(); g.moveTo(x0, yy); g.lineTo(x0 + L, yy); for (let q = 0; q * u <= L + 1; q++) { g.moveTo(x0 + q * u, yy - 5 * U); g.lineTo(x0 + q * u, yy + 5 * U); } g.lineCap = 'round'; stroke(2 * U, '#d9b9a2');
+  text(show .record ? `${mm}　これまでで一番長い` : mm, cx, yy + 21 * U, 18 * U, '#3a1d12', 'center', BIG, 400); text(`まるごと　+${yen(points(i))}点`, cx, yy + 47 * U, 17 * U, '#c2561c', 'center', BIG, 400); g.restore();
   if (i.grade && !calm) for (let q = 0; q < 7 * i.grade; q++) { const b = q * 2.4, p = smooth(.05, .7, t), z = (1 - smooth(.5, 1.3, t)) * a, R = (90 + (q * 37) % 90) * p * U, X = cx + Math.cos(b) * R * 1.25, Y = my + Math.sin(b) * R * .8, n = (5 + q % 4 * 2) * z * U; g.beginPath(); g.moveTo(X, Y - n); g.quadraticCurveTo(X, Y, X + n, Y); g.quadraticCurveTo(X, Y, X, Y + n); g.quadraticCurveTo(X, Y, X - n, Y); g.quadraticCurveTo(X, Y, X, Y - n); g.fillStyle = q % 3 ? '#ffc65a' : '#ff9468'; g.fill(); }
 };
 const tissue = (x        , y        , w        , h        ) => { g.beginPath(); g.moveTo(x + 4, y + 2); g.quadraticCurveTo(x + w * .3, y - 3, x + w * .55, y + 2); g.quadraticCurveTo(x + w * .8, y + 5, x + w - 2, y); g.quadraticCurveTo(x + w + 3, y + h * .5, x + w - 1, y + h - 2); g.quadraticCurveTo(x + w * .6, y + h + 4, x + w * .35, y + h - 1); g.quadraticCurveTo(x + w * .15, y + h - 3, x, y + h); g.quadraticCurveTo(x - 3, y + h * .5, x + 4, y + 2); g.closePath(); g.save(); g.translate(2, 4); g.fillStyle = 'rgba(70,40,48,.2)'; g.fill(); g.restore(); g.fillStyle = '#fffdf8'; g.fill(); g.beginPath(); g.moveTo(x + w * .5, y + 4); g.lineTo(x + w * .5, y + h - 4); stroke(1.2, 'rgba(180,160,150,.22)'); };
@@ -1270,7 +1701,7 @@ const icon = (k        , x        , y        , u        ) => { g.save(); g.trans
 const drawDepth = (x        , y        , h        ) => { reel.mark(AIR); // どこまで来たか。上が耳の口、下がつきあたり。見つけて残したものは、その深さに点で残る
   const at = (z        ) => y + clamp(z / above.END, 0, 1) * h, now = at(!turn && here ? here.z : above.cam.z), free = at(above.next()?.z ?? above.END); g.lineCap = 'round';
   g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + h); stroke(13, 'rgba(6,40,50,.78)'); g.beginPath(); g.moveTo(x, y); g.lineTo(x, Math.max(y, now)); stroke(6, '#e8a98f'); g.beginPath(); g.moveTo(x, free); g.lineTo(x, y + h); stroke(6, 'rgba(20,10,16,.55)');
-  for (const i of above.items) if (i.where === 'wall' && i.found) { g.beginPath(); g.arc(x, at(i.z), i.kind === 'big' ? 5.5 : 2.6, 0, TAU); g.fillStyle = '#ffd27a'; g.fill(); }
+  for (const i of above.items) if (i.where === 'wall' && (i.found || carry('light'))) { g.beginPath(); g.arc(x, at(i.z), i.kind === 'big' ? 5.5 : 2.6, 0, TAU); g.fillStyle = '#ffd27a'; g.fill(); }
   g.beginPath(); g.moveTo(x + 9, now); g.lineTo(x + 18, now - 6); g.lineTo(x + 18, now + 6); g.closePath(); g.lineJoin = 'round'; stroke(3, 'rgba(34,20,30,.6)'); g.fillStyle = '#fff3df'; g.fill();
 };
 const chevron = (x        , y        , r        , way        , c        , w        ) => { g.beginPath(); g.moveTo(x - r, y + way * r * .5); g.lineTo(x, y - way * r * .5); g.lineTo(x + r, y + way * r * .5); g.lineCap = g.lineJoin = 'round'; stroke(w, c); };
@@ -1279,13 +1710,13 @@ const drawMove = (x0        , y0        , bw        ) => { // 進むボタン。
   if (above.cam.z > 3) { round(x, y + 4 * U, wn, h - 8 * U, 21 * U); g.fillStyle = '#324346'; g.fill(); stroke(2, c); chevron(x + 22 * U, y + h / 2, 7 * U, -1, c, 3.4 * U); text('手前へ', x + 63 * U, y + h / 2 + 1, 15 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'near', x: x - 2, y: y - 4, w: wn + 4, h: h + 10 }); }
   if (above.ahead() !== null || moving > 0) { round(X, y, wf, h, 25 * U); g.fillStyle = '#283d41'; g.fill(); stroke(3, c); for (const o of [5, -7]) chevron(X + 36 * U, y + h / 2 + o * U, 9 * U, 1, c, 4 * U); text('奥へ', X + 95 * U, y + h / 2 + 1, 20 * U, c, 'center', FONT, 900); if (!moving) ui.push({ id: 'far', x: X - 4, y: y - 6, w: wf + 8, h: h + 14 }); }
 };
-const drawUI = () => {
-  const hh = 104 * U, y0 = H - hh; reel.mark(HEAD); ui = []; const bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode !== 'above' && !turn;
+const drawUI = () => { g.setTransform(DPR, 0, 0, DPR, 0, 0); reel.mark(HEAD);
+  ui = []; const hh = 104 * U, y0 = H - hh, bw = Math.min(W, 460 * U), x0 = (W - bw) / 2, e = phase === 'end' ? smooth(1, 1.6, endT) : 0, cross = mode !== 'above' && !turn;
   g.font = `400 ${17 * Math.min(1.1, U)}px ${BIG}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText('ミミホリ', 16, 31); text('ミミホリ', 16, 31, 17 * Math.min(1.1, U), '#fff3df', 'left', BIG, 400);
   const btn = (x        , id          , draw                                ) => { g.beginPath(); g.arc(x, 31, 21, 0, TAU); g.fillStyle = 'rgba(6,40,50,.72)'; g.fill(); g.strokeStyle = '#fff3df'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; draw(x, 31); ui.push({ id, x: x - 24, y: 7, w: 48, h: 48 }); };
   btn(W - 34, 'sound', (x, y) => { g.beginPath(); g.moveTo(x - 9, y - 3); g.lineTo(x - 5, y - 3); g.lineTo(x, y - 8); g.lineTo(x, y + 8); g.lineTo(x - 5, y + 3); g.lineTo(x - 9, y + 3); g.closePath(); g.stroke(); g.beginPath(); if (snd.on) { g.arc(x + 2, y, 5, -.9, .9); g.moveTo(x + 7.5, y - 7); g.arc(x + 2, y, 9.5, -.9, .9); } else { g.moveTo(x + 4, y - 4); g.lineTo(x + 11, y + 4); g.moveTo(x + 11, y - 4); g.lineTo(x + 4, y + 4); } g.stroke(); });
   btn(W - 84, 'again', (x, y) => { g.beginPath(); g.arc(x, y, 8, -1, 3.9); g.stroke(); g.beginPath(); g.moveTo(x + 4.5, y - 13); g.lineTo(x + 5, y - 6.5); g.lineTo(x - 2, y - 6); g.stroke(); });
-  const lx = 22 + 86 * Math.min(1.1, U), lg = Math.min(42, (W - 124 - lx) / (LEVELS.length - 1)), lr = Math.min(16, lg / 2 - 1.5); LEVELS.forEach((_, n) => { const k = n + 1, x = lx + n * lg, on = k === level, shut = !opened(k); g.beginPath(); g.arc(x, 31, lr, 0, TAU); g.fillStyle = on ? '#fff0d4' : 'rgba(6,40,50,.72)'; g.fill(); stroke(on ? 3 : 2, on ? '#ffb23e' : shut ? 'rgba(255,243,223,.35)' : '#fff3df'); if (shut) { g.beginPath(); g.arc(x, 28.5, 3.6, Math.PI, 0); g.lineTo(x + 3.6, 31); g.moveTo(x - 3.6, 28.5); g.lineTo(x - 3.6, 31); stroke(2, 'rgba(255,243,223,.55)'); g.fillStyle = 'rgba(255,243,223,.55)'; round(x - 6, 30.5, 12, 8.5, 2); g.fill(); } else text(String(k), x, 32, 16, on ? '#3a1d12' : '#fff3df', 'center', BIG, 400); if (highs[k]) { g.font = `900 10px ${FONT}`; g.lineWidth = 4; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(yen(highs[k]), x, 55); text(yen(highs[k]), x, 55, 10, '#ffd27a', 'center', FONT, 900); } ui.push({ id: `lv${k}`, x: x - lg / 2, y: 7, w: lg, h: 48 }); }); // レベル。取り終えると、次の錠が外れる。下の数字は、いちばん高い点
+  const lx = 22 + 86 * Math.min(1.1, U), lg = Math.min(42, (W - 124 - lx) / (LEVELS.length - 1)), lr = Math.min(16, lg / 2 - 1.5); LEVELS.forEach((q, n) => { const k = n + 1, x = lx + n * lg, on = k === level, shut = !opened(k); g.beginPath(); g.arc(x, 31, lr, 0, TAU); g.fillStyle = on ? '#fff0d4' : 'rgba(6,40,50,.72)'; g.fill(); stroke(on ? 3 : 2, on ? '#ffb23e' : shut ? 'rgba(255,243,223,.35)' : '#fff3df'); if (shut) { g.beginPath(); g.arc(x, 28.5, 3.6, Math.PI, 0); g.lineTo(x + 3.6, 31); g.moveTo(x - 3.6, 28.5); g.lineTo(x - 3.6, 31); stroke(2, 'rgba(255,243,223,.55)'); g.fillStyle = 'rgba(255,243,223,.55)'; round(x - 6, 30.5, 12, 8.5, 2); g.fill(); } else text(String(k), x, 32, 16, on ? '#3a1d12' : '#fff3df', 'center', BIG, 400); if (highs[k]) { g.font = `900 10px ${FONT}`; g.lineWidth = 4; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(yen(highs[k]), x, 55); text(yen(highs[k]), x, 55, 10, '#ffd27a', 'center', FONT, 900); } ui.push({ id: `lv${k}`, x: x - lg / 2, y: 7, w: lg, h: 48 }); }); // レベル。取り終えると、次の錠が外れる。下の数字は、いちばん高い点
   if (e < 1) { g.globalAlpha = 1 - e; if (tray.length) { const s = `${yen(total())}点`; g.font = `400 ${17 * U}px ${BIG}`; g.textAlign = 'right'; g.lineWidth = 6; g.strokeStyle = 'rgba(34,20,30,.72)'; g.strokeText(s, W - 16, 72); text(s, W - 16, 72, 17 * U, '#fff3df', 'right', BIG, 400); } const t = sheet(); tissue(t.x, t.y, t.s, t.s); tray.forEach((i, n) => { const q = slot(i); g.save(); g.translate(q.x, q.y); g.rotate(i.kind !== 'flake' ? 0 : (n * 2.4) % 1 - .5); piece(i, small(i) * U); g.restore(); });
     if (phase === 'play') { const y = t.y + t.s + 7; round(t.x, y, t.s, 24, 12); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); text(`あと ${above.rest().length + above.held().length}`, t.x + t.s / 2, y + 13, 14, '#ffd27a', 'center');
       if (cross) { const by = y + 34; round(t.x, by, t.s, 34, 17); g.fillStyle = 'rgba(6,40,50,.78)'; g.fill(); stroke(2, 'rgba(255,243,223,.8)'); g.beginPath(); g.moveTo(t.x + 22, by + 9); g.lineTo(t.x + 14, by + 17); g.lineTo(t.x + 22, by + 25); g.lineCap = 'round'; stroke(2.6, '#fff3df'); text('上から', t.x + t.s / 2 + 9, by + 18, 14, '#fff3df', 'center'); ui.push({ id: 'back', x: t.x - 4, y: by - 6, w: t.s + 8, h: 46 }); } drawDepth(t.x + 14, y + 78, Math.min(118 * U, y0 - y - 92 - 46 * U)); } g.globalAlpha = 1; }
@@ -1296,16 +1727,16 @@ const drawUI = () => {
     const k = smooth(0, 1, f.t), q = slot(f.i), big = f.i.kind === 'big', s = lerp(f.i.kind === 'film' ? film.S / THIN : big ? side.S / LONG : 1.25 * above.S, small(f.i) * U, k); g.save(); g.translate(lerp(f.x, q.x, k), lerp(f.y, q.y, k) - Math.sin(k * Math.PI) * 46); g.rotate(f.i.kind === 'film' ? Math.sin(k * 3) * .4 : big ? (1 - k) * TAU / 4 : k * 5); piece(f.i, s * (1 + Math.sin(k * Math.PI) * .2)); g.restore(); }
   // 道具の台
   reel.mark(FOOT); g.save(); g.translate(0, e * (hh + 60)); g.fillStyle = '#0a333d'; g.fillRect(0, y0, W, hh + 80); g.fillStyle = '#1b6a70'; g.fillRect(0, y0, W, 3);
-  const m = 8 * U, tools = kit(), pw = (bw - m * (tools.length + 1)) / tools.length, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[(turn ? turn.dir > 0 && turn.i.kind === 'sheet' : mode === 'film') ? 'film' : turn?.dir  > 0 || mode === 'side' ? side.bent ? 'bent' : 'side' : 'above'][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
+  const m = 8 * U, tools = kit(), pw = (bw - m * (tools.length + 1)) / tools.length, py = y0 + 34 * U, ph = 62 * U; text(hintT > 0 ? hint : HELP[(turn ? turn.dir > 0 && turn.i.kind === 'sheet' : mode === 'film') ? 'film' : turn?.dir  > 0 || mode === 'side' ? side.own ? side.own : side.twin ? 'twin' : side.bent ? 'bent' : 'side' : 'above'][tool], W / 2, y0 + 19 * U, 13.5 * U, hintT > 0 ? '#ffd27a' : '#d3efec', 'center');
   tools.forEach((i, n) => { const name = NAMES[i], x = x0 + m + n * (pw + m), on = tool === i, tip = nudgeT > 0 && nudge === i && !on; round(x, py + (on ? 0 : 3), pw, ph - (on ? 0 : 3), 16 * U); g.fillStyle = on ? '#fff0d4' : '#15525b'; g.fill(); const ix = x + pw / 2, iy = py + 24 * U; if (on) { stroke(3, '#ffb23e'); g.beginPath(); g.arc(ix, iy, 18 * U, 0, TAU); g.fillStyle = '#0f454e'; g.fill(); } else if (tip) stroke(2 + 3 * Math.abs(Math.sin(clock * 5)), '#ffd27a'); icon(i, ix, iy, .64 * U); mine().filter(q => q.tool === i).forEach((_, q) => star(x + pw - (11 + q * 13) * U, py + 11 * U, 6 * U)); // 星: 強化した数
     text(i ? name : `液 あと${tank}`, x + pw / 2, py + 51 * U, Math.min(12.5 * U, (pw - 8) / (i ? name.length : 5)), on ? '#3a1d12' : i || tank ? '#e2f5f2' : '#ff9468', 'center', FONT, 900); if (phase === 'play') ui.push({ id: i, x, y: py - 4, w: pw, h: ph + 12 }); });
   g.restore(); if (e > 0) result(e); if (picking) drawPick(); else if (packing) drawPack();
 };
 const star = (x        , y        , r        ) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * TAU / 10 - TAU / 4, q = i % 2 ? r * .48 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.lineJoin = 'round'; stroke(2.5, '#8a4a12'); g.fillStyle = '#ffc65a'; g.fill(); };
 const drawPick = () => { // レベルを取り終えたあと。強化を1つ選ぶ
-  ui = ui.filter(b => b.id === 'sound'); const cw = Math.min(W - 24, 440 * U), X = (W - cw) / 2, y0 = 64, h = H - y0 - 12, list = offers(), own = mine(), top = y0 + 78 * U + (own.length ? 34 * U : 0), foot = 72 * U, gap = 8 * U, rh = Math.min(104 * U, (y0 + h - foot - top - gap * (list.length - 1)) / list.length), k = Math.min(U, rh / 74);
-  g.fillStyle = 'rgba(44,28,34,.6)'; g.fillRect(0, y0 - 2, W, H); round(X, y0, cw, h, 26 * U); g.fillStyle = '#fff0d4'; g.fill();
-  const n = path.done - path.owed + 1; text(n < LEVELS.length ? `レベル${n + 1}が開いた` : 'ぜんぶのレベルを取り終えた', W / 2, y0 + 27 * U, 20 * U, '#3a1d12', 'center', BIG, 400); text(own.length < OFFERS.length ? '道具を1つ強化する。残りも、あとで選べる' : '道具を1つ強化する', W / 2, y0 + 55 * U, 13.5 * U, '#6a4433', 'center', FONT, 900);
+  ui = ui.filter(b => b.id === 'sound'); const cw = Math.min(W - 24, 440 * U), X = (W - cw) / 2, list = offers(), own = mine(), head = 78 * U + (own.length ? 34 * U : 0), foot = 72 * U, gap = 8 * U, n = list.length, rh = Math.min(96 * U, (H - 76 - foot - head - gap * (n - 1)) / n), k = Math.min(U, rh / 74), h = head + n * rh + gap * (n - 1) + foot, y0 = H - 12 - h, top = y0 + head; // 中身の分だけの高さにして、上に耳を見せる
+  g.fillStyle = 'rgba(44,28,34,.4)'; g.fillRect(0, 62, W, H); round(X, y0, cw, h, 26 * U); g.fillStyle = '#fff0d4'; g.fill();
+  text(phase === 'end' && path.done === level && after(level) ? `レベル${after(level)}が開いた` : path.clear.length === LEVELS.length ? 'ぜんぶのレベルを取り終えた' : '取り終えたごほうび', W / 2, y0 + 27 * U, 20 * U, '#3a1d12', 'center', BIG, 400); text(own.length < OFFERS.length ? '道具を1つ強化する。残りも、あとで選べる' : '道具を1つ強化する', W / 2, y0 + 55 * U, 13.5 * U, '#6a4433', 'center', FONT, 900);
   own.forEach((q, i) => { const w = 34 * U, x = W / 2 + (i - (own.length - 1) / 2) * w; g.beginPath(); g.arc(x, y0 + 86 * U, 14 * U, 0, TAU); g.fillStyle = '#15525b'; g.fill(); icon(q.tool, x, y0 + 86 * U, .5 * U); star(x + 11 * U, y0 + 77 * U, 4.5 * U); }); // もう持っているもの
   list.forEach((q, i) => { const x = X + 14, w = cw - 28, y = top + i * (rh + gap), on = cand === q.id, tx = x + 66 * k, room = w - 76 * k; round(x, y, w, rh, 16 * U); g.fillStyle = on ? '#0f454e' : '#fffaf0'; g.fill(); stroke(on ? 3.4 : 2, on ? '#ffb23e' : '#0f454e'); g.beginPath(); g.arc(x + 34 * k, y + rh / 2, 24 * k, 0, TAU); g.fillStyle = '#15525b'; g.fill(); icon(q.tool, x + 34 * k, y + rh / 2, .86 * k); star(x + 53 * k, y + rh / 2 - 17 * k, 7 * k);
     text(q.name, tx, y + rh / 2 - 13 * k, 17 * k, on ? '#fff3df' : '#3a1d12', 'left', FONT, 900);
@@ -1313,9 +1744,10 @@ const drawPick = () => { // レベルを取り終えたあと。強化を1つ選
   const go = y0 + h - 58 * U, ok = !!cand; round(W / 2 - 105 * U, go, 210 * U, 46 * U, 23 * U); g.fillStyle = ok ? '#c2561c' : '#dcc9a8'; g.fill(); text(ok ? 'これにする' : '1つ選ぶ', W / 2, go + 24 * U, 17 * U, ok ? '#fffaf0' : '#a08a6c', 'center', FONT, 900); if (ok) ui.push({ id: 'take', x: W / 2 - 110 * U, y: go - 5, w: 220 * U, h: 56 * U });
 };
 let shadow                                           = null; // 大物の影絵
-const drawPack = () => { // レベルを始める前。もちものを選ぶ。レベル5では、いちばん奥の大物の影絵も見せる
-  ui = ui.filter(b => b.id === 'sound' || typeof b.id === 'string' && b.id.startsWith('lv')); const cw = Math.min(W - 24, 440 * U), X = (W - cw) / 2, y0 = 64, h = H - y0 - 12; g.fillStyle = 'rgba(44,28,34,.55)'; g.fillRect(0, y0 - 2, W, H); round(X, y0, cw, h, 26 * U); g.fillStyle = '#fff0d4'; g.fill();
-  const most = rule().bag , seen = level === 5; text(seen ? 'いちばん奥の大物' : `レベル${level}　${rule().name}`, W / 2, y0 + 26 * U, 18 * U, '#3a1d12', 'center', BIG, 400); const ty = (seen ? drawShadow(X, y0 + 46 * U, cw, Math.min(200 * U, h * .29)) : y0 + 32 * U) + 30 * U, foot = 72 * U, gap = 9 * U, rh = Math.min(92 * U, (y0 + h - foot - ty - 48 * U - gap * (ITEMS.length - 1)) / ITEMS.length), k = Math.min(U, rh / 74);
+const drawPack = () => { // レベルを始める前。もちものを選ぶ。頭に膜をかぶった大物がいるレベルでは、その影絵も見せる
+  ui = ui.filter(b => b.id === 'sound' || typeof b.id === 'string' && b.id.startsWith('lv')); const cw = Math.min(W - 24, 440 * U), X = (W - cw) / 2, most = rule().bag , seen = !!rule().sheets?.some(q => q.cap), sh = Math.min(200 * U, (H - 76) * .29), head = (seen ? 64 * U + sh : 32 * U) + 30 * U, foot = 72 * U, gap = 9 * U, n = ITEMS.length, rh = Math.min(92 * U, (H - 76 - foot - head - 48 * U - gap * (n - 1)) / n), k = Math.min(U, rh / 74), h = head + 48 * U + n * rh + gap * (n - 1) + foot, y0 = H - 12 - h, ty = y0 + head; // 中身の分だけの高さにして、上にこのレベルの耳を見せる
+  g.fillStyle = 'rgba(44,28,34,.3)'; g.fillRect(0, 62, W, H); round(X, y0, cw, h, 26 * U); g.fillStyle = '#fff0d4'; g.fill(); if (seen) drawShadow(X, y0 + 46 * U, cw, sh);
+  text(seen ? 'いちばん奥の大物' : `レベル${level}　${rule().name}`, W / 2, y0 + 26 * U, 18 * U, '#3a1d12', 'center', BIG, 400);
   text(bag.length < most ? `持っていくものを、${most}つまで選ぶ` : 'これで行く', W / 2, ty, 15.5 * U, '#c2561c', 'center', BIG, 400); text('液、耳かき、吸引、ピンセットは、いつも使える', W / 2, ty + 22 * U, 12 * U, '#6a4433', 'center');
   ITEMS.forEach((q, i) => { const x = X + 14, w = cw - 28, y = ty + 40 * U + i * (rh + gap), on = bag.includes(q.id), tx = x + 66 * k; round(x, y, w, rh, 16 * U); g.fillStyle = on ? '#0f454e' : '#fffaf0'; g.fill(); stroke(on ? 3.4 : 2, on ? '#ffb23e' : '#0f454e'); g.beginPath(); g.arc(x + 34 * k, y + rh / 2, 24 * k, 0, TAU); g.fillStyle = '#15525b'; g.fill(); icon(q.tool, x + 34 * k, y + rh / 2, .86 * k); text(q.name, tx, y + rh / 2 - 13 * k, 17 * k, on ? '#fff3df' : '#3a1d12', 'left', FONT, 900); text(q.what, tx, y + rh / 2 + 12 * k, Math.min(13 * k, (w - 76 * k) / q.what.length), on ? '#cfeeea' : '#6a4433', 'left'); ui.push({ id: `kit${i}`, x, y, w, h: rh }); });
   const go = y0 + h - 60 * U; round(W / 2 - 105 * U, go, 210 * U, 46 * U, 23 * U); g.fillStyle = '#c2561c'; g.fill(); text(bag.length ? '始める' : '何も持たずに始める', W / 2, go + 24 * U, 17 * U, '#fffaf0', 'center', FONT, 900); ui.push({ id: 'start', x: W / 2 - 110 * U, y: go - 5, w: 220 * U, h: 58 * U });
@@ -1327,35 +1759,36 @@ const drawShadow = (X        , sy        , cw        , sh        ) => { // 影�
   return ly;
 };
 const result = (e        ) => { // 取れたものを、大きい順にティッシュへ並べ、1つずつの点と合計を見せる
-  const h = Math.min(H * .7, 480 * U), y = H - h * e; g.fillStyle = '#fff0d4'; round(0, y, W, h + 60, 28 * U); g.fill(); const cw = Math.min(W - 40, 480), X = (W - cw) / 2, by = y + 86 * U, bh = h - 86 * U - 130 * U, sheets = (rule().sheets ?? []).reduce((a, q) => a + q.films.length, 0), whole = tray.filter(i => i.kind === 'big').length === PLUGS.length && tray.filter(i => i.kind === 'film' && i.whole).length === sheets;
-  text(`大物${PLUGS.length}つ${sheets ? `と、薄いもの${sheets}枚` : ''}、${whole ? 'まるごと' : 'ぜんぶ取れた'}`, W / 2, y + 28 * U, 19 * U, '#3a1d12', 'center', BIG, 400); text(`合計 ${yen(Math.round(total() * (calm ? 1 : smooth(1.4, 2.4, endT))))}点`, W / 2, y + 61 * U, 27 * U, '#c2561c', 'center', BIG, 400); tissue(X, by, cw, bh);
+  const h = Math.min(H * .7, 480 * U), y = H - h * e; g.fillStyle = '#fff0d4'; round(0, y, W, h + 60, 28 * U); g.fill(); const cw = Math.min(W - 40, 480), X = (W - cw) / 2, by = y + 86 * U, bh = h - 86 * U - 130 * U, sheets = (rule().sheets ?? []).reduce((a, q) => a + q.films.length, 0), whole = tray.filter(i => i.kind === 'big').length === PLUGS.reduce((a, p) => a + (p.twins?.length ?? 1), 0) && tray.filter(i => i.kind === 'film' && i.whole).length === sheets;
+  text(`大物${PLUGS.reduce((a, p) => a + (p.twins?.length ?? 1), 0)}つ${sheets ? `と、薄いもの${sheets}枚` : ''}、${whole ? 'まるごと' : 'ぜんぶ取れた'}`, W / 2, y + 28 * U, 19 * U, '#3a1d12', 'center', BIG, 400); text(`合計 ${yen(Math.round(total() * (calm ? 1 : smooth(1.4, 2.4, endT))))}点`, W / 2, y + 61 * U, 27 * U, '#c2561c', 'center', BIG, 400); tissue(X, by, cw, bh);
   const all = [...tray].sort((a, b) => span(b) - span(a)), pad = 10, cap = 14 * U, cell = (i     ) => Math.max(span(i) * k, String(points(i)).length * 7 * U) + pad; let k = 1.5, rows          ; for (; k > .2; k -= .03) { rows = [[]]; let x = 0; for (const i of all) { const w = cell(i); if (x + w > cw - 30 && rows.at(-1) .length) { rows.push([]); x = 0; } rows.at(-1) .push(i); x += w; } if (rows.reduce((a, r) => a + Math.max(...r.map(tall)) * k + cap + pad, 0) < bh - 12 && span(all[0]) * k < cw - 30) break; }
   const high = (r       ) => Math.max(...r.map(tall)) * k + cap + pad; let ry = by + (bh - rows.reduce((a, r) => a + high(r), 0)) / 2, n = 0; for (const r of rows) { const rh = high(r); let x = (W - r.reduce((a, i) => a + cell(i), 0)) / 2; for (const i of r) { const w = cell(i), p = smooth(1.3 + n * .05, 1.6 + n * .05, endT); n++; if (p > 0) { g.save(); g.translate(x + w / 2, ry + (rh - cap) / 2); g.rotate(((n * 2.4) % 1 - .5) * (i.kind !== 'flake' ? .06 : .7)); piece(i, k * (p + Math.sin(p * Math.PI) * .2)); g.restore(); g.globalAlpha = p; text(yen(points(i)), x + w / 2, ry + rh - cap / 2 - 2, 11 * U, '#8a5a3a', 'center', FONT, 900); g.globalAlpha = 1; } x += w; } ry += rh; }
-  const top = Math.max(...all.map(i => (i         ).mm ?? 0)); text(`${beat ? '最高点こうしん！' : `最高 ${yen(highs[level] ?? 0)}点`}　いちばん長いのは ${top}mm${fresh ? '（記録こうしん！）' : ''}`, W / 2, by + bh + 25 * U, 14 * U, '#c2561c', 'center', FONT, 900);
-  text(!whole && film.tears ? `薄いものが破れた回数 ${film.tears}。大きいまま取るほど、点が高い` : whole ? winces ? 'もっとやさしくこすると、ビクッとさせずに取れる' : '割らずに、ぜんぶそのまま取れた' : winces > 1 ? 'やさしくこすると、早くて、まるごと抜ける' : broke ? { thin: '両側を削って、細くなった所で折れた', room: 'こぶを逃がす隙間がなくて、折れた', lean: '隙間はあったのに、引く向きが合わなくて折れた', wet: 'ふやけた所が、引く力に負けてちぎれた' }[broke] : 'くっつきを減らしてから引くと、まるごと抜ける', W / 2, by + bh + 47 * U, 13 * U, '#6a4433', 'center');
-  const go                       = path.owed ? [['again', 'もう一回'], ['next', '道具を強化する']] : level < LEVELS.length ? [['again', 'もう一回'], ['next', '次のレベルへ']] : [['again', 'もう一回']], gap = 10 * U, bw = go.length > 1 ? Math.min(170 * U, (W - 44 - gap) / 2) : Math.min(230 * U, W - 44), yy = by + bh + 66 * U;
+  const long = all.filter(i => i.kind === 'big').sort((a, b) => (b.cm ?? 0) - (a.cm ?? 0) || b.mm - a.mm)[0]; text(`${beat ? '最高点こうしん！' : `最高 ${yen(highs[level] ?? 0)}点`}${before(level) ? `（前の並びでは ${yen(before(level))}点）` : ''}　いちばん長いのは ${long ? sizeText(long) : '0mm'}${fresh ? '（記録こうしん！）' : ''}`, W / 2, by + bh + 25 * U, 14 * U, '#c2561c', 'center', FONT, 900);
+  text(!whole && film.tears ? `薄いものが破れた回数 ${film.tears}。大きいまま取るほど、点が高い` : whole ? winces ? 'もっとやさしくこすると、ビクッとさせずに取れる' : '割らずに、ぜんぶそのまま取れた' : winces > 1 ? 'やさしくこすると、早くて、まるごと抜ける' : tray.some(i => i.kind === 'big' && i.sub?.kind === 'lump') ? '引くのは、ぜんぶはがれてから。ゆするだけで、はがれていく' : tray.some(i => i.kind === 'big' && !i.whole && i.sub?.kind === 'chain') ? '糸が白くなったらゆるめると、1本のまま出てくる' : broke ? { thin: '両側を削って、細くなった所で折れた', room: 'こぶを逃がす隙間がなくて、折れた', lean: '隙間はあったのに、引く向きが合わなくて折れた', wet: 'ふやけた所が、引く力に負けてちぎれた' }[broke] : 'くっつきを減らしてから引くと、まるごと抜ける', W / 2, by + bh + 47 * U, 13 * U, '#6a4433', 'center');
+  const go                       = path.owed ? [['again', 'もう一回'], ['next', '道具を強化する']] : after(level) ? [['again', 'もう一回'], ['next', '次のレベルへ']] : [['again', 'もう一回']], gap = 10 * U, bw = go.length > 1 ? Math.min(170 * U, (W - 44 - gap) / 2) : Math.min(230 * U, W - 44), yy = by + bh + 66 * U;
   go.forEach(([id, name], q) => { const x = W / 2 + (q - go.length / 2) * (bw + gap) + gap / 2, main = q === go.length - 1; round(x, yy, bw, 48 * U, 24 * U); g.fillStyle = main ? '#0f454e' : '#fffaf0'; g.fill(); if (!main) stroke(2.5, '#0f454e'); text(name, x + bw / 2, yy + 25 * U, 16.5 * U, main ? '#fff3df' : '#0f454e', 'center', FONT, 900); if (e > .9) ui.push({ id, x: x - 4, y: yy - 8, w: bw + 8, h: 64 * U }); });
 };
 
 // ── 進める ───────────────────────────────────────────
 let last = 0;
 const now = () => mode === 'side' ? side : mode === 'film' ? film : above;
-const reset = (plugs               , lv = level) => { level = lv; picking = null; packing = !!LEVELS[lv - 1].bag; equip(); tank = rule().tank; here = null;  film.clear(); if (tool > 2) tool = 1; PLUGS = plugs ?? deal(Math.random() * 1e9 | 0); gains = []; beat = false; show = null; fresh = false; mark = best; mode = 'above'; turn = null; phase = 'play'; tray = []; fly = []; broke = ''; tornAll = winces = endT = slow = hold = nudgeT = 0; nudge = -1; finger = null; for (const k of ['scrape', 'suck', 'slide']) snd.loop(k, 0); above.reset(); say(`レベル${level}　${rule().name}`); };
-const draw = () => { reel.start(); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#5f484c'; g.fillRect(0, 0, W, H); if (turn && !turn.wait) reel.live(BODY, drawTurn); else if (turn) view(turn.i).draw(); else now().draw(); drawUI(); reel.show(); };
+const reset = (plugs               , lv = level) => { level = lv; picking = null; packing = !!LEVELS[lv - 1].bag; equip(); here = null; film.clear(); if (tool > 2) tool = 1; PLUGS = plugs ?? deal(Math.random() * 1e9 | 0); gains = []; beat = false; show = null; fresh = false; mark = best; mode = 'above'; turn = null; phase = 'play'; tray = []; fly = []; broke = ''; tornAll = winces = endT = slow = hold = nudgeT = 0; nudge = -1; finger = null; for (const k of ['scrape', 'suck', 'slide']) snd.loop(k, 0); above.reset(); tank = full(); say(`レベル${level}　${rule().name}`); };
+let rise = 0; // もちものを選ぶあいだ、耳を上へ寄せて見せる
+const draw = () => { rise = packing ? 1 : calm ? 0 : rise * .88; const up = rise > .01 ? rise * Math.min(150 * U, H * .19) : 0; reel.start(); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = LEVELS[level - 1].look.hair; g.fillRect(0, 0, W, H); if (up) g.translate(0, -up); if (turn && !turn.wait) reel.live(BODY, drawTurn); else if (turn) view(turn.i).draw(); else now().draw(); drawUI(); reel.show(); };
 const frame = (t        ) => {
   let dt = Math.min(.05, (t - last) / 1000 || 0); lag += (Math.min(60, t - last) - lag) * .05; last = t; clock += dt; const real = dt; if (hold > 0) { hold -= dt; dt = 0; } else if (slow > 0) { slow -= dt; dt *= .32; }
   if (finger && !finger.dead && !turn) now().aim(finger.x, finger.y - finger.up);
   if (turn) { if (turn.wait) turn.wait = Math.max(0, turn.wait - real); else { turn.t = Math.min(1, turn.t + real / turn.d); if (turn.t >= 1) { if (turn.dir > 0) { mode = turn.i.kind === 'sheet' ? 'film' : 'side'; if (finger && mode === 'side') { finger.dead = false; finger.up = finger.mouse ? 0 : side.up; side.aim(finger.x, finger.y - finger.up); side.press(); } } turn = null; } } if (turn?.dir  < 0) above.run(real); } else if (dt > 0) now().run(dt);
   if (show && (show.t += real) >= show.d) show = null;
   for (const f of fly) { if (f.wait > 0) { f.wait -= real; continue; } f.t += real * 2; if (f.t >= 1) { tray.push(f.i); snd.set(); } } fly = fly.filter(f => f.t < 1); for (const q of gains) q.t += real; gains = gains.filter(q => q.t < 1.2); hintT -= real; nudgeT -= real;
-  if (phase === 'end') endT += real; else if (mode === 'above' && !turn && !fly.length && !above.rest().length && !above.held().length) { phase = 'end'; endT = -1.5; settle(); climb(); above.lift(); snd.shine(); say('ぜんぶ取れた', 9); }
+  if (phase === 'end') endT += real; else if (mode === 'above' && !turn && !fly.length && !above.rest().length && !above.held().length) { phase = 'end'; endT = -1.5; settle(); const was = path.clear.length; climb(); above.lift(); snd.shine(); say(was < path.clear.length && path.clear.length === LEVELS.length ? `${was + 1}つの耳を、ぜんぶ取り終えた` : 'ぜんぶ取れた', 9); }
   draw(); requestAnimationFrame(frame);
 };
 
 // ── 入力（指は道具の少し下を持つ） ─────────────────────────
 const fit = () => { W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; DPR = Math.min(2, devicePixelRatio || 1); cv.width = W * DPR; cv.height = H * DPR; U = clamp(Math.min(W / 390, H / 760), .86, 1.25); above.fit(); side.fit(); film.fit(); reel.dirty(); };
 const goBack = () => { if (!here || turn) return; now().lift(); if (here && !turn) leave(here, false); };
-const choose = (id          ) => { if (id === 'sound') snd.toggle(); else if (picking) { if (id === 'take') takeGear(); else if (typeof id === 'string' && id.startsWith('up')) { cand = id.slice(2); snd.pick(); live.textContent = GEARS.find(q => q.id === cand)?.what ?? ''; } } else if (id === 'start') { if (!packing) return; packing = false; equip(); say(bag.length ? `${ITEMS.filter(q => bag.includes(q.id)).map(q => q.name).join('、')}を持って行く` : `レベル${level}　${rule().name}`); snd.pick(); } else if (typeof id === 'string' && id.startsWith('kit')) { const { id: q } = ITEMS[+id.slice(3)], most = rule().bag ?? 0; bag = bag.includes(q) ? bag.filter(i => i !== q) : [...bag, q].slice(-most); snd.pick(); } else if (packing && !(typeof id === 'string' && (id === 'next' || id === 'again' || id.startsWith('lv')))) return; else if (id === 'again') { reset(); snd.pick(); } else if (id === 'next' || typeof id === 'string' && id.startsWith('lv')) { const to = id === 'next' ? Math.min(level + 1, LEVELS.length) : +id.slice(2); if (opened(to)) { visit(to); snd.pick(); } else { snd.miss(); say(`レベル${to - 1}を取り終えると、開く`, 3); } } else if (id === 'back') goBack(); else if (id === 'near' || id === 'far') { if (mode === 'above') above.go(id === 'far' ? 1 : -1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; if (!kit().includes(id          )) return; tool = id          ; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
+const choose = (id          ) => { if (id === 'sound') snd.toggle(); else if (picking) { if (id === 'take') takeGear(); else if (typeof id === 'string' && id.startsWith('up')) { cand = id.slice(2); snd.pick(); live.textContent = GEARS.find(q => q.id === cand)?.what ?? ''; } } else if (id === 'start') { if (!packing) return; packing = false; equip(); say(bag.length ? `${ITEMS.filter(q => bag.includes(q.id)).map(q => q.name).join('、')}を持って行く` : `レベル${level}　${rule().name}`); snd.pick(); } else if (typeof id === 'string' && id.startsWith('kit')) { const { id: q } = ITEMS[+id.slice(3)], most = rule().bag ?? 0; bag = bag.includes(q) ? bag.filter(i => i !== q) : [...bag, q].slice(-most); snd.pick(); } else if (packing && !(typeof id === 'string' && (id === 'next' || id === 'again' || id.startsWith('lv')))) return; else if (id === 'again') { reset(); snd.pick(); } else if (id === 'next' || typeof id === 'string' && id.startsWith('lv')) { const to = id === 'next' ? after(level) || level : +id.slice(2); if (opened(to)) { visit(to); snd.pick(); } else { snd.miss(); say(`レベル${to - 1}を取り終えると、開く`, 3); } } else if (id === 'back') goBack(); else if (id === 'near' || id === 'far') { if (mode === 'above') above.go(id === 'far' ? 1 : -1); } else if (phase === 'play' && !turn) { now().swap(); if (turn) return; if (!kit().includes(id          )) return; tool = id          ; hintT = nudgeT = 0; if (finger) finger.dead = true; snd.pick(); } };
 const where = (e              ) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 cv.addEventListener('pointerdown', e => {
   snd.start(); if (finger) return; const [x, y] = where(e), b = ui.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (b) { choose(b.id); return; }
@@ -1372,8 +1805,8 @@ addEventListener('keydown', e => { const k = WAY[e.key.toLowerCase()]; if (!k ||
 cv.addEventListener('wheel', e => { e.preventDefault(); if (!finger && Math.abs(e.deltaY) > 8) choose(e.deltaY > 0 ? 'far' : 'near'); }, { passive: false });
 addEventListener('resize', fit); document.addEventListener('visibilitychange', () => { last = performance.now(); reel.dirty(); }); document.fonts?.addEventListener?.('loadingdone', () => { reel.dirty(); }); cv.addEventListener('contextrestored', () => { reel.dirty(); });
 document.fonts?.load?.('400 20px "Mochiy Pop One"', 'いちばん奥の大物持っていく道具を、あとつ選ぶこの行くミミホリビクッピリのびーミシ枚のままと薄いもの合計点,+大物3つ、まるごとぜんぶ取れた大きい！とんでもなく0123456789mmこれまでで一番長い').catch(() => {});
-document.fonts?.load?.('400 20px "Mochiy Pop One"', 'レベルが開いたぜんぶのを取り終えた12345持っていくものを、つまで選ぶこれで行く' + LEVELS.map(q => q.name).join('')).catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', GEARS.map(q => q.name).join('') + '液あと道具を強化するこれにする残りも、で1つ選べるぶ何も持たずに始ピンセット' + ITEMS.map(q => q.name).join('')).catch(() => {});
-document.fonts?.load?.('700 16px "Zen Maru Gothic"', [...GEARS, ...ITEMS].map(q => q.what).join('') + 'レベルを取り終えると、開く持った' + Object.values(HELP).flat().join('') + '薄い膜浮いた端をさがす破れ重なって沿うすべっ上に別つっぱ待向変横切裂ねばる粒貼近づほぐ伸ゆするふちぜんぶ一気にすくう頭に膜がかぶさっている壁側をつまんで外す引けるのばして切る全部入り使い切ほかの道具もげた取れるのはこれだけレベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引ピンセット始める全部で滴もう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
-fit(); reset(undefined, latest()); if (path.owed) visit(level); if (globalThis.__earTest) globalThis.__earTest({ GEARS, get path() { return path; }, set path(v) { path = v; savePath(); equip(); }, get picking() { return picking; }, visit, offers, paint(c                          ) { g = c; }, reset, get best() { return best; }, get show() { return show; }, get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, film, reel, get here() { return here; }, get level() { return level; }, get tank() { return tank; }, get total() { return total(); }, knot, hook, tangle, get bag() { return bag; }, set bag(v) { bag = v; packing = false; equip(); }, ITEMS, get packing() { return packing; }, get broke() { return broke; }, get PLUGS() { return PLUGS; }, enter });
+document.fonts?.load?.('700 16px "Zen Maru Gothic"', '透けて見える輪がくっつきひびは割れやすい青緑なら通せる').catch(() => {}); document.fonts?.load?.('400 20px "Mochiy Pop One"', 'レベルが開いたぜんぶのを取り終えた123456持っていくものを、つまで選ぶこれで行く' + LEVELS.map(q => q.name).join('')).catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', GEARS.map(q => q.name).join('') + '液あと道具を強化するこれにする残りも、で1つ選べるぶ何も持たずに始ピンセット' + ITEMS.map(q => q.name).join('')).catch(() => {});
+document.fonts?.load?.('700 16px "Zen Maru Gothic"', [...GEARS, ...ITEMS].map(q => q.what).join('') + 'レベルを取り終えると、開く持った' + Object.values(HELP).flat().join('') + 'はりついた引いたままほかの道具を使える薄い膜浮いた端をさがす破れ重なって沿うすべっ上に別つっぱ待向変横切裂ねばる粒貼近づほぐ伸ゆするふちぜんぶ一気にすくう頭に膜がかぶさっている壁側をつまんで外す引けるのばして切る全部入り使い切ほかの道具もげた取れるのはこれだけレベルはじめての耳乾きとねばり曲がり角黒いこぶが出っぱりに引っかかったミシミシいっている。いま離せば折れないふやけてやわらかくなったあと滴点使い切次までこす上から手前へ「奥」を押すと先進む何かいる道をふさいで来た残0123456789頑固な所が外れたねばって取れない乾いた割れ残り滑奥届反対').catch(() => {}); document.fonts?.load?.('900 16px "Zen Maru Gothic"', '液耳かき吸引ピンセット始める全部で滴もう一回次のレベルへ最高,点いちばん長いのは0123456789mm記録こうしん！（これまでの）').catch(() => {});
+fit(); reset(undefined, latest()); if (path.owed) visit(level); if (globalThis.__earTest) globalThis.__earTest({ GEARS, get path() { return path; }, set path(v) { path = tidy(v); savePath(); equip(); }, get picking() { return picking; }, visit, offers, paint(c                          ) { g = c; }, reset, get best() { return best; }, get show() { return show; }, get mode() { return mode; }, get turn() { return turn; }, get tool() { return tool; }, get phase() { return phase; }, get tray() { return tray; }, get fly() { return fly; }, get ui() { return ui; }, get hint() { return hint; }, get winces() { return winces; }, get torn() { return tornAll; }, above, side, film, reel, get here() { return here; }, get level() { return level; }, get tank() { return tank; }, get total() { return total(); }, knot, hook, tangle, sponge, makeTwins, makeChain, makeGiant, chain, giant, clash, get bag() { return bag; }, set bag(v) { bag = v; packing = false; equip(); }, ITEMS, get packing() { return packing; }, get broke() { return broke; }, get PLUGS() { return PLUGS; }, enter });
 requestAnimationFrame(t => { last = t; frame(t); });
 }

@@ -8,7 +8,7 @@
 // sizeOf(節の並び) → { area, len }。割れたかけらは、残った節だけを渡せば、そのかけらの大きさになる
 
 
-const { makePlug, canalOf, sizeOf } = (() => {
+const { makePlug, makeTwins, makeChain, makeGiant, clash, canalOf, sizeOf } = (() => {
   const GAP = 24, clamp = (v        , a        , b        ) => v < a ? a : v > b ? b : v, lerp = (a        , b        , t        ) => a + (b - a) * t, smooth = (a        , b        , v        ) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
   const dice = (seed        ) => { let s = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0; return () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const along = (pts            , t        ) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], smooth(pts[i - 1][0], pts[i][0], t)); return pts.at(-1) [1]; };
@@ -60,6 +60,8 @@ const { makePlug, canalOf, sizeOf } = (() => {
   // レベル2の材質の並び。0: 左右で違う、1: 手前と奥で違う、2: 左右で入り組む
   const weave = (N        , how        , r      ) => {
     const band = (cuts          , first           ) => { let s = '', k = first; for (const c of [...cuts.map(c => clamp(Math.round(c * N + (r() - .5) * 1.4), 2, N - 2)), N]) { s += k.repeat(Math.max(0, c - s.length)); k = k === 'd' ? 'g' : 'd'; } return s; };
+    const row = (list                    ) => { let s = ''; for (const [c, t] of list) s = s.padEnd(clamp(Math.round(t * N + (r() - .5) * 1.2), s.length + 1, N), c); return s.padEnd(N, list.at(-1) [0]); }; // [材質, どこまで]
+    if (how > 2) { const pair = how === 3 ? [row([['d', .34], ['p', .52], ['d', 1]]), row([['d', .42], ['g', .72], ['d', 1]])] : [row([['d', .2], ['p', .35], ['g', .62], ['d', 1]]), row([['d', .45], ['g', .72], ['p', .85], ['d', 1]])]; return r() < .5 ? pair : pair.reverse(); } // ふくらむ所が混ざるもの。3: 片側だけ、4: 両側
     const sides = how === 0 ? [band([], 'd'), band([], 'g')] : how === 1 ? [band([.42], 'd'), band([.5], 'd')] : [band([3 / 18, 7 / 18, 11 / 18], 'd'), band([5 / 18, 10 / 18, 14 / 18], 'd')]; return r() < .5 ? sides : sides.reverse();
   };
   // 曲がり角のある穴と、黒いこぶ。how: 0 こぶ1つ、1 こぶ4つか5つ。左右は種で入れ替わる
@@ -117,5 +119,21 @@ const { makePlug, canalOf, sizeOf } = (() => {
     return { ...(turnAt && { hole: turnAt.hole, bend: turnAt.bend, ledge: turnAt.ledge, humps: turnAt.humps }), seed, kind, size, area, len, mix: mixIn, tone: pick      (k.arc || k.wave ? ['a', 'a', 'b', 'b', 'e'] : ['a', 'a', 'b', 'c', 'c', 'e']), top, end, girth, gate, reach: turnAt ? turnAt.reach ?? 606 : reach, belly, w, stick, mat, r: clamp(max * 1.08, 50, 97),
       ...out, roll: !!k.roll, rough: k.roll ? .35 : lerp(.45, 1.15, r()), gloss: r() < .3 ? lerp(.5, 1, r()) : 0 };
   };
-  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, canalOf, sizeOf };
+  // かみ合った2つの大物（知恵の輪）。それぞれ左右の壁にそって立ち、内側へこぶが出ている。こぶどうしは、穴の広い所でしかすれ違えない
+  // how: 0 はじめの組、1 こぶの多い組。解けるかどうかは test/level8.mjs で調べ、合格した種だけを使う
+  const makeTwins = (seed        , how        )                                                     => {
+    const r = dice(seed * 5 + how + 901), F = r() < .5 ? -1 : 1, n = how ? [12, 11] : [9, 8], end = how ? 830 : 700, mid = how ? 500 + r() * 130 : 500 + r() * 70, top = 352;
+    const twins = n.map((len, k)       => { const teeth           = [], want = how ? 3 - (k && r() < .5 ? 1 : 0) : 2 - k; for (let g = 0; teeth.length < want && g < 200; g++) { const i = 1 + (r() * (len - 2) | 0); if (teeth.every(q => Math.abs(q - i) > 2)) teeth.push(i); } teeth.sort((a, b) => a - b);
+      return { side: k ? -F : F, top: top + (k ? 10 + (r() * 5 | 0) * 12 : 0), t: Array.from({ length: len }, (_, i) => (i ? i === len - 1 ? 27 : 44 : 34) + (teeth.includes(i) ? 30 : 0)), teeth, skin: Array.from({ length: how ? 4 : 3 }, (_, i)                   => [1 + Math.round(i * (len - 3) / (how ? 3 : 2)), +(i === (r() * 3 | 0))]) }; });
+    const hole = [[230, 96], [250, 74], [292, 47], [336, 70], [mid - 66, 70], [mid - 34, 85], [mid + 34, 85], [mid + 66, 70], [end - 40, 70], [end, 56]], area = twins.reduce((a, q) => a + q.t.reduce((x, y) => x + y, 0) * GAP / 2, 0) | 0;
+    return { seed, kind: '知恵の輪', size: 1, area, len: n[0] * GAP, tone: 'a', top, reach: end - 40, end, belly: [3], w: Array.from({ length: n[0] }, () => 60), r: 68, stick: [], hole, twins, rough: .8 };
+  };
+  // 左右の2つが当たるか。当たっていれば、その深さを返す。y0: 頭の深さ、t: 上から24ずつの厚み
+  const thick = (y0        , t          , y        ) => { const u = (y - y0) / GAP; if (u < -.35 || u > t.length - .65) return 0; const i = clamp(Math.floor(u), 0, t.length - 2); return t.length < 2 ? t[0] : lerp(t[i], t[i + 1], clamp(u - i, 0, 1)); };
+  const clash = (hole            , y0        , a          , y1        , b          , slack = .5) => { const lo = Math.max(262, Math.min(y0, y1) - 6), hi = Math.max(y0 + a.length * GAP, y1 + b.length * GAP); let at = -1, m = slack; for (let y = lo; y < hi; y += 6) { const p = thick(y0, a, y), q = p && thick(y1, b, y); if (!q) continue; const over = p + q + 14 - 2 * wideAt(hole, y); if (over > m) { m = over; at = y; } } return at; };
+  // 糸でつながったもの。turn: 0 短い、1 長くて、いちばん奥に大きいのがいる。つぶの並びは game.js の chain が、種から作る
+  const makeChain = (seed        , turn        )                                                     => { const r = dice(seed * 7 + turn + 1301), n = turn ? 19 + (r() * 5 | 0) : 11 + (r() * 4 | 0); return { seed: seed * 2 + turn, kind: 'ずるずる', size: turn ? 2 : 0, area: 0, len: n * 45, chain: n, tone: 'b', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 34), r: 46, stick: [], rough: 1.3 }; };
+  // ゾウの耳につまった、特大の1つ。穴いっぱいで、力だけでは抜けない
+  const makeGiant = (seed        )                                                     => { const r = dice(seed * 3 + 1709), len = 430 + r() * 60, wide = 96 + r() * 8; return { seed, kind: 'ゾウの耳くそ', size: 2, area: len * wide * 1.72 | 0, len, giant: true, tone: 'a', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 56), r: wide * .75, stick: [], rough: 1 }; };
+  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, makeTwins, makeChain, makeGiant, clash, canalOf, sizeOf };
 })();

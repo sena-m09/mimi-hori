@@ -17,7 +17,7 @@ export function reach(level, { src = new URL('../game.js', import.meta.url), lay
     for (const i of rest) { const back = new Map(spots.map(z => [z, []])); for (const z of spots) for (const w of [1, -1]) back.get(go(z, w))?.push(z); const can = spots.filter(z => touch(i, z)), got = new Set(can); while (can.length) for (const z of back.get(can.pop())) if (!got.has(z)) { got.add(z); can.push(z); }
       if (got.size < spots.length) bad.push({ what, z: i.z, kind: i.kind, bigs: A.bigs().length, from: spots.find(z => !got.has(z)) }); }
   };
-  const set = (gone, keep) => { for (const i of all) i.where = 'gone'; bigs.forEach((i, k) => { if (k >= gone) i.where = 'wall'; }); for (const i of keep) i.where = 'wall'; if (cap && gone === 0) cap.where = 'wall'; };
+  const set = (gone, keep) => { for (const i of all) i.where = 'gone'; bigs.forEach((i, k) => { if (k >= gone) i.where = 'wall'; }); for (const i of keep) i.where = 'wall'; if (cap && gone === bigs.length - 1) cap.where = 'wall'; };
   // 本物で、いちばん奥まで進み、耳かきに乗せたものを穴のまん中の奥で落として、いちばん深く落ちる所を測る
   const deepest = (gone, one) => { set(gone, [one]); cam.z = A.limit(); [cam.x, cam.y] = A.axis(cam.z); const far = cam.z + 400, q = A.at3(...A.axis(far), far); A.tip.sx = q.x; A.tip.sy = q.y; one.where = 'spoon'; A.swap(); if (one.where !== 'wall') throw Error('落とせなかった'); return one.z; };
   for (let gone = 0; gone <= bigs.length; gone++) {
