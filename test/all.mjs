@@ -8,6 +8,7 @@ const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。
   ['曲がり角: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 3 4', none], ['ねばり: ピンセットだけでは、丸ごと抜けない', 'gear.mjs pinch 2 4', none],
   ...LV.map(n => [`レベル${n}: でたらめに触っても、壊れない`, `monkey.mjs 7 150 ${n}`, out => /^ok /m.test(out)]),
   ['ずるずる: どの道具でも、戻って開き直しても、最後まで取れる', 'chain.mjs 1 5 1', () => true], ['ゾウの耳: どの道具でも、戻って開き直しても、最後まで取れる', 'giant.mjs 5 1', () => true],
+  ['知恵の輪: 考えずに動かしつづけても、削れてほどける', 'worn.mjs 5 3', () => true],
   ...LV.map(n => [`レベル${n}: 塗り直しを省いても、同じ絵になる`, `picture.mjs 3 900 ${n}`, out => /^ok /m.test(out)]),
   ...LV.map(n => [`レベル${n}: 強化を全部持っても、最後まで取れる`, `many.mjs 3 3 ${n}`, out => /詰まり 0\s*$/.test(out), { MAX: '900', GEAR: ALL }]), ['ねばり: 強化した道具で考えずに引いても、丸ごと抜けるのは1割まで', 'gear.mjs geared 2 3', out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.丸ごと <= r.全部 * .1 && !r.終わらない; }, { GEAR: ALL }],
   ['曲がり角: 強化していても、考えた引き方で抜ける', 'gear.mjs solve 3 3', out => { const r = JSON.parse(out.trim().split('\n').at(-1)); return r.丸ごと >= r.全部 * .8 && !r.終わらない; }, { GEAR: ALL }],
