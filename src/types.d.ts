@@ -68,7 +68,7 @@ type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
 
 // ── 画面と入力 ──────────────────────────────────────
-type ButtonId = 'start' | 'take' | `up${string}` | `kit${number}` | 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | 'total' | 'sheet' | 'tour' | 'share' | `lv${number}` | number; // 数は道具
+type ButtonId = 'start' | 'take' | `up${string}` | `kit${number}` | 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | 'total' | 'sheet' | 'tour' | 'share' | 'x' | 'line' | 'copy' | `lv${number}` | number; // 数は道具
 interface Button { id: ButtonId; x: number; y: number; w: number; h: number }
 interface Finger { id: number; x: number; y: number; mouse: boolean; up: number; dead?: boolean }
 type Spot = { x: number; y: number; s: number; r: number };
