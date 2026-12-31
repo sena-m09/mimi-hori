@@ -14,7 +14,7 @@ type StickSpec = [i: number, side: number, strong?: number]; // 何番目、左�
 interface Twin { side: number; top: number; t: number[]; teeth: number[]; skin: [i: number, strong: number][] } // かみ合った2つの片方。t: 節ごとの厚み、teeth: こぶのある節、skin: 壁とのくっつき
 interface Half { k: number; side: number; ns: WaxNode[]; t: number[]; teeth: { i: number; soft: number; crack: number; file?: number; rock?: number; full?: boolean }[]; skin: { i: number; hp: number; strong: boolean }[]; y: number; cut: boolean; worn?: number; gone: boolean } // worn: すり減った量。断面で動く1つ。割れると2つに分かれる
 interface Plug {
-  twins?: Twin[]; chain?: number; giant?: number; // chain: 糸でつながったつぶの数、giant: ゾウの耳の大物（1 小さめ、2 特大）
+  twins?: Twin[]; chain?: number; wind?: number; giant?: number; // chain: 糸でつながったつぶの数、wind: 曲がりくねった穴の1本、giant: ゾウの耳の大物（1 小さめ、2 特大）
   tone: Tone; top: number; reach: number; belly: number[]; w: number[]; r: number; stick: StickSpec[];
   hole?: number[][]; bend?: number[][]; ledge?: number[]; humps?: number[][]; // 曲がり角のある穴: 穴の太さ、まん中の線、左右の出っぱりの深さ、黒いこぶ [何番目, 左右]
   tune?: Record<string, number>; tank?: number; // その大物だけの、断面の数字（SIDE から変えるもの）と、液の量（滴）
