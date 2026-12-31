@@ -8,7 +8,7 @@
 // sizeOf(節の並び) → { area, len }。割れたかけらは、残った節だけを渡せば、そのかけらの大きさになる
 
 
-const { makePlug, makeTwins, makeChain, makeGiant, clash, canalOf, sizeOf } = (() => {
+const { makePlug, makeTwins, makeChain, makeWind, makeGiant, clash, canalOf, sizeOf } = (() => {
   const GAP = 24, clamp = (v        , a        , b        ) => v < a ? a : v > b ? b : v, lerp = (a        , b        , t        ) => a + (b - a) * t, smooth = (a        , b        , v        ) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
   const dice = (seed        ) => { let s = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0; return () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const along = (pts            , t        ) => { for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], smooth(pts[i - 1][0], pts[i][0], t)); return pts.at(-1) [1]; };
@@ -133,7 +133,9 @@ const { makePlug, makeTwins, makeChain, makeGiant, clash, canalOf, sizeOf } = ((
   const clash = (hole            , y0        , a          , y1        , b          , slack = .5) => { const lo = Math.max(262, Math.min(y0, y1) - 6), hi = Math.max(y0 + a.length * GAP, y1 + b.length * GAP); let at = -1, m = slack; for (let y = lo; y < hi; y += 6) { const p = thick(y0, a, y), q = p && thick(y1, b, y); if (!q) continue; const over = p + q + 14 - 2 * wideAt(hole, y); if (over > m) { m = over; at = y; } } return at; };
   // 糸でつながったもの。turn: 0 短い、1 長くて、いちばん奥に大きいのがいる。つぶの並びは game.js の chain が、種から作る
   const makeChain = (seed        , turn        )                                                     => { const r = dice(seed * 7 + turn + 1301), n = turn ? 19 + (r() * 5 | 0) : 11 + (r() * 4 | 0); return { seed: seed * 2 + turn, kind: 'ずるずる', size: turn ? 2 : 0, area: 0, len: n * 45, chain: n, tone: 'b', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 34), r: 46, stick: [], rough: 1.3 }; };
+  // 曲がりくねった穴にはまった、長い1本。穴の形と節の並びは game.js の wind が、種から作る
+  const makeWind = (seed        )                                                     => ({ seed, kind: 'くねくね', size: 2, area: 0, len: 1100, wind: 1, tone: 'a', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 34), r: 46, stick: [], rough: 1.2 });
   // ゾウの耳につまったもの。穴いっぱいで、力だけでは抜けない。turn: 0 小さめ、1 特大
   const makeGiant = (seed        , turn        )                                                     => { const r = dice(seed * 3 + turn + 1709), len = turn ? 580 + r() * 60 : 320 + r() * 40, wide = turn ? 110 + r() * 6 : 84 + r() * 6; return { seed: seed * 2 + turn, kind: turn ? 'ゾウの耳のぬし' : 'ゾウの耳くそ', size: turn ? 2 : 1, area: len * wide * 1.72 | 0, len, giant: turn + 1, tone: 'a', top: 352, reach: 560, end: 722, belly: [3], w: Array.from({ length: 8 }, () => 56), r: wide * .75, stick: [], rough: 1 }; };
-  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, makeTwins, makeChain, makeGiant, clash, canalOf, sizeOf };
+  makePlug.kinds = Object.keys(KINDS); makePlug.tightest = tightest; return { makePlug, makeTwins, makeChain, makeWind, makeGiant, clash, canalOf, sizeOf };
 })();
