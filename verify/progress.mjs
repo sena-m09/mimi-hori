@@ -17,7 +17,7 @@ export const model = (R = RULES) => {
     for (let n = 1; n <= R.levels; n++) go('lv' + n, opened(s, n) ? visit(s, n) : s);
     go('again', reset(s, s.level)); if (s.ledger) { go('sheet', { ...s, ledger: false }); go('tour', visit(s, 1)); } else if (s.end && (s.clear.length === R.levels || s.level === R.levels)) go('total', { ...s, ledger: true }); else if (s.end) go('next', opened(s, s.level + 1) ? visit(s, s.level + 1) : s);
     if (s.packing) { R.items.forEach((q, i) => go('kit' + i, { ...s, bag: s.bag === q ? '' : q })); go('start', { ...s, packing: false }); }
-    else if (!s.end) go('取り終える', { ...s, end: true, ...(!s.clear.includes(s.level) && { clear: [...s.clear, s.level].sort(), done: Math.max(s.done, s.level), owed: Math.max(s.gear.length + s.owed, R.gifts[s.clear.length + 1]) - s.gear.length }) });
+    else if (!s.end) go('取り終える', { ...s, end: true, ledger: s.level === R.levels, ...(!s.clear.includes(s.level) && { clear: [...s.clear, s.level].sort(), done: Math.max(s.done, s.level), owed: Math.max(s.gear.length + s.owed, R.gifts[s.clear.length + 1]) - s.gear.length }) });
     return out;
   };
   return { next, load, offers, opened, latest };

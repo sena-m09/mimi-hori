@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>ミミホリ</title>
-<meta name="claude:search" content="ミミホリは、暗い耳の穴を奥へ進み、見つけた大物を断面に切り替えて、液、耳かき、吸引、ピンセットで取る、遊べる試作ゲーム。6つの耳があり、引き抜く、めくる、つながったまま引き出す、かみ合いを外す、ゆすって抜くと、取り方が変わる。「奥へ」を押すと進み、明かりの中に耳垢が見えてくる。小さいものはすくって外へ出し、大物は壁とのくっつきをはがして、踏ん張りながら引き抜く。大物は遊ぶたびに形も大きさも変わり、まるごと抜くと長さが出て、いちばん長い記録が残る。取れたものはティッシュに並ぶ。やわらかい絵本調の画面。earwax cleaning game, exploring a dark ear canal, cross-section view, ASMR, satisfying game.">
+<meta name="claude:search" content="ミミホリは、暗い耳の穴を奥へ進み、見つけた大物を断面に切り替えて、液、耳かき、吸引、ピンセットで取る、遊べる試作ゲーム。5つの耳があり、引き抜く、めくる、つながったまま引き出す、かみ合いを外す、ゆすって抜くと、取り方が変わる。「奥へ」を押すと進み、明かりの中に耳垢が見えてくる。小さいものはすくって外へ出し、大物は壁とのくっつきをはがして、踏ん張りながら引き抜く。大物は遊ぶたびに形も大きさも変わり、まるごと抜くと長さが出て、いちばん長い記録が残る。取れたものはティッシュに並ぶ。やわらかい絵本調の画面。earwax cleaning game, exploring a dark ear canal, cross-section view, ASMR, satisfying game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@700;900&display=swap">
 <style>
@@ -12,10 +12,28 @@ body{color-scheme:dark;-webkit-user-select:none;user-select:none;-webkit-touch-c
 canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 canvas:focus-visible{outline:3px solid #ffd27a;outline-offset:-3px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#share{position:fixed;margin:0;padding:0;border:0;border-radius:28px;background:none;color:transparent;font-size:16px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#share[hidden]{display:none}
+#card{width:min(340px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:0;border-radius:24px;background:#fff0d4;color:#3a1d12;font:700 15px/1.6 "Zen Maru Gothic","Hiragino Sans",sans-serif}
+#card::backdrop{background:rgba(20,10,16,.6)}
+#card h2{margin:0 0 10px;font:400 20px "Mochiy Pop One","Hiragino Sans",sans-serif;text-align:center}
+#card textarea{display:block;width:100%;height:150px;box-sizing:border-box;padding:10px;border:2px solid #0f454e;border-radius:12px;background:#fffaf0;color:inherit;font:inherit;font-size:16px;resize:none;-webkit-user-select:text;user-select:text}
+#card div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#card a,#card button{display:grid;place-items:center;min-height:48px;box-sizing:border-box;border:2.5px solid #0f454e;border-radius:24px;background:#0f454e;color:#fff3df;font:900 16px "Zen Maru Gothic","Hiragino Sans",sans-serif;text-decoration:none;cursor:pointer}
+#card #shut{background:#fffaf0;color:#0f454e}
+#card p{min-height:1.6em;margin:8px 0 0;font-size:13px;text-align:center}
+#share:focus-visible,#card :focus-visible{outline:3px solid #ffb23e;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="ミミホリ。耳垢を1つずつ取るゲーム。数字のキーで、下に並ぶ道具を左から選び、押したまま動かして使う。下キーか「奥へ」で先へ進み、上キーか「手前へ」で戻る。Escで断面から上からに戻り、Rでやり直し、Mで音の切り替え。"></canvas>
+<button id="share" type="button" hidden>共有する</button>
+<dialog id="card" aria-labelledby="card-name">
+<h2 id="card-name">点を共有する</h2>
+<textarea id="words" readonly aria-label="共有する文"></textarea>
+<div><a id="to-x" target="_blank" rel="noopener">Xで投稿</a><a id="to-line" target="_blank" rel="noopener">LINEで送る</a><button id="copy" type="button" autofocus>文をコピー</button><button id="shut" type="button">閉じる</button></div>
+<p id="copied" role="status"></p>
+</dialog>
 <p id="live" class="sr" aria-live="polite"></p>
 <script src="plugs.js"></script>
 <script src="game.js"></script>
