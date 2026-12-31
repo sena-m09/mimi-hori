@@ -1,6 +1,6 @@
 // レベルの開放と、道具の強化ともちものの決まり。src/game.ts の climb、visit、takeGear、offers、choose を、画面と手触りを抜いて書いたもの
 // done: 次のレベルまで開いている、clear: 取り終えたレベル、owed: まだ選んでいない強化の数、gear: 選んだ強化、level: いまのレベル、end: 取り終えた画面か、packing: もちものを選ぶ画面か、bag: 選んだもちもの、to: 強化を選ぶ画面なら、そのあと始めるレベル（0 は選ぶ画面でない）、cand: 選びかけ
-export const RULES = { levels: 6, bags: [0, 0, 1, 1, 1, 1], items: ['swab', 'light'], gears: ['motor', 'hold', 'spring', 'foam', 'fork', 'wide'], offers: [['motor', 'hold', 'foam'], ['spring', 'wide', 'motor', 'hold', 'foam']] };
+export const RULES = { levels: 7, bags: [0, 0, 1, 1, 1, 1, 1], items: ['swab', 'light'], gears: ['motor', 'hold', 'spring', 'foam', 'fork', 'wide'], offers: [['motor', 'hold', 'foam'], ['spring', 'wide', 'motor', 'hold', 'foam']] };
 export const model = (R = RULES) => {
   const offers = s => { const left = R.gears.filter(g => !s.gear.includes(g)), now = (R.offers[s.gear.length] ?? []).filter(g => left.includes(g)).slice(0, 3); return now.length ? now : left; };
   const all = Array.from({ length: R.levels }, (_, i) => i + 1), latest = s => all.find(n => !s.clear.includes(n)) ?? R.levels, opened = (s, n) => n <= s.done + 1;

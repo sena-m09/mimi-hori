@@ -1,7 +1,7 @@
 // game.js をそのまま動かし、指の動きを流して画面を画像に書き出す（ブラウザなしの確認用）
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas'; import fs from 'node:fs'; import vm from 'node:vm';
 GlobalFonts.registerFromPath('/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf', 'Hiragino Sans');
-export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../game.js', seed = 1, path = { done: 6, owed: 0, gear: (process.env.GEAR ?? '').split(',').filter(Boolean) }, store = {}, shut = false, blind = false, stock = false } = {}) { // store: 前に遊んだときの保存、shut: 保存が使えない端末、blind: 絵を描かず、ボタンだけを置く（決まりだけを速く見るとき）、stock: 大物の形を作り直さずに使い回す（形を見ないとき）
+export function boot({ W = 390, H = 740, dpr = 2, src = process.env.GAME || '../game.js', seed = 1, path = { done: 7, owed: 0, gear: (process.env.GEAR ?? '').split(',').filter(Boolean) }, store = {}, shut = false, blind = false, stock = false } = {}) { // store: 前に遊んだときの保存、shut: 保存が使えない端末、blind: 絵を描かず、ボタンだけを置く（決まりだけを速く見るとき）、stock: 大物の形を作り直さずに使い回す（形を見ないとき）
   const canvas = createCanvas(W, H), L = {}, wl = {}; let raf = null, now = 0, G = null; const errs = [], calls = { snd: 0 };
   Object.defineProperties(canvas, { clientWidth: { get: () => W }, clientHeight: { get: () => H } });
   canvas.addEventListener = (t, f) => (L[t] ??= []).push(f); canvas.setPointerCapture = () => {}; canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: W, height: H });
