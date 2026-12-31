@@ -209,7 +209,7 @@ const SET = 100, SHADE = 200, PLAY = 300, [FILL, LINE, WRITE, ALPHA] = [1 | 1 <<
 const call = (n: typeof CALLS[number]) => CALLS.indexOf(n), [C_SCALE, C_ROTATE, C_TRANSFORM, C_MATRIX] = [call('scale'), call('rotate'), call('transform'), call('setTransform')];
 const reel = (() => {
   const strips: Strip[] = Array.from({ length: 6 }, () => ({ now: [], shown: [], saves: 0, still: 0, box: null, wasBox: null, wasLive: false, live: null, sheaf: null }));
-  let row: Row = [], at = BACK, order: number[] = [], was: number[] = [], stale = true, epoch = 0, reuse = true, inner = false, offX = 0, offY = 0; // stale: 次は必ず塗る、epoch: 字の形が変わるたびに増やす、inner: 部品をためているところ
+  let row: Row = [], at = BACK, order: number[] = [], was: number[] = [], stale = true, epoch = 0, reuse = true, inner = false, kept = false, offX = 0, offY = 0; // stale: 次は必ず塗る、epoch: 字の形が変わるたびに増やす、inner: 部品をためているところ
   let V: unknown[] = ['#000000', '#000000', 1, 'butt', 'miter', 1, '10px sans-serif', 'start', 'alphabetic', true, 'source-over', 'rgba(0, 0, 0, 0)', 0, 0, 0], set = 0, m = [1, 0, 0, 1, 0, 0], clipped = false, depth = 0, stack: { V: unknown[]; set: number; m: number[]; clipped: boolean }[] = [];
   const put = (k: number, ...a: unknown[]) => { row.push(k, a.length, ...a); }, isShade = (v: unknown): v is Shade => typeof v === 'object' && v !== null && 'stops' in v;
   const putProp = (i: number) => { const v = V[i]; set |= 1 << i; if (isShade(v)) put(SHADE + i, v.at.length, ...v.at, ...v.stops); else put(SET + i, v); }; // グラデーションは、中身を並べて比べる
@@ -267,7 +267,7 @@ const reel = (() => {
     pen: pen as unknown as CanvasRenderingContext2D, get on() { return g === this.pen; },
     start() { order = [BACK]; at = BACK; row = []; strips[BACK].live = null; strips[BACK].box = null; stack = []; depth = 0; set = 0; clipped = false; V[5] = 1; g = this.pen; },
     mark(k: number) { if (!this.on || inner) return; if (clipped) throw Error('clip の途中では、段を区切れない'); if (k <= at) throw Error('段は、下から順に1回ずつ'); this.close(); at = k; order.push(k); row = []; depth = 0; set = 0; strips[k].live = strips[k].box = null; put(C_MATRIX, ...m); },
-    close() { const s = strips[at]; s.now = row; s.saves = depth; },
+    close() { const s = strips[at]; if (kept) { kept = false; s.now = s.shown; return; } s.now = row; s.saves = depth; },
     live(k: number, f: () => void, area?: number[]) { this.mark(k); const [a, b, c, d, x, y] = m, s = strips[k]; s.live = () => { g.setTransform(a, b, c, d, x, y); f(); }; if (area) s.box = [area[0] * a + x, area[1] * d + y, area[2] * a + x, area[3] * d + y]; }, // その場で描く段。area: ふれる範囲（書かなければ画面全体）
     memo(o: object & { row?: Row }, f: () => void) { // 二度と変わらない部品。命令を1回だけ作って、覚えておく
       if (!this.on || inner) { f(); return; } if (!o.row) { const out = row, keepSet = set, keepV = V.slice(), d = depth; row = []; set = 0; inner = true; f(); inner = false; o.row = row; row = out; set = keepSet; V = keepV; depth = d; } need(FILL | LINE | WRITE | ALPHA); put(PLAY, o.row);
@@ -285,6 +285,7 @@ const reel = (() => {
       screen.save(); screen.setTransform(1, 0, 0, 1, 0, 0); screen.beginPath(); screen.rect(box[0], box[1], box[2] - box[0], box[3] - box[1]); screen.clip(); if (from >= 0) lay(screen, strips[from]);
       order.forEach((k, i) => { const s = strips[k]; if (k > from) { if (flat[i]) lay(screen, s); else run(screen, k); } if (!eq[i]) s.shown = s.now; s.wasBox = s.live ? s.box : null; s.wasLive = !!s.live; }); screen.restore(); was = order; stale = false;
     },
+    hold() { const s = strips[BACK]; if (stale || at !== BACK || s.live || s.wasLive || !s.shown.length) return false; kept = true; return true; }, // BACK を、前のコマのままにする。次の mark までに描いたものは捨てる
     dirty() { stale = true; epoch++; for (const s of strips) if (s.sheaf) s.sheaf.ver = 0; }, // 画面の大きさや字の形が変わったら、全部塗り直す
     set reuse(v: boolean) { reuse = v; stale = true; },
   };
@@ -1510,9 +1511,12 @@ const drawFx = () => {
   if (clenchT < .75) { const k = Math.min(1, clenchT / .1), a = 1 - smooth(.5, .75, clenchT), sd = Math.cos(at) < 0 ? 1 : -1; g.save(); g.globalAlpha = a; g.translate(OX + sd * 90 * S, OY - 196 * S - clenchT * 14); g.rotate(sd * .14); g.scale(.6 + k * .45, .6 + k * .45); g.font = `400 ${34 * U}px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#a8404c'; g.strokeText('ビクッ', 0, 0); g.fillStyle = '#fff3df'; g.fillText('ビクッ', 0, 0); g.restore(); }
   if (veil > .01) { g.fillStyle = `rgba(255,238,214,${veil})`; g.fillRect(-W, -H, W * 3, H * 3); }
 };
+const view = { t: -1, x: 0, y: 0, zoom: 1 }; // 最後に耳と壁を描いたときの、時刻と、目の傾きと、寄り
 const draw = (quiet = false) => {
   Z = S * zoom; const up = phase === 'end' ? smooth(.9, 1.6, endT) * H * .2 : 0, q = calm ? 0 : shake; g.save(); g.translate((Math.random() - .5) * q, (Math.random() - .5) * q - up);
-  const b = next(), hide = b ? b.z + 30 : 1e9; if (cam.z < 300) drawEar(); drawHole(); for (const i of rest().filter(i => i.z < hide).sort((a, b) => depthOf(b) - depthOf(a))) drawItem(i); if (!quiet) { reel.mark(TOP); drawGuide(); drawTool(); drawHeld(); drawFx(); } g.restore();
+  const b = next(), hide = b ? b.z + 30 : 1e9, still = tip.on && !quiet && !walk && !turn && phase === 'play' && q < .5 && clock - view.t < .029 && reel.hold(), { x, y } = eye;
+  if (still) { eye.x = view.x; eye.y = view.y; Z = S * view.zoom; reel.mark(BODY); } else { Object.assign(view, { t: clock, x, y, zoom }); if (cam.z < 300) drawEar(); drawHole(); } // 上からこすっている間、耳と壁は毎秒30回だけ描く。間のコマの耳垢は、その壁に合わせた所に描く
+  for (const i of rest().filter(i => i.z < hide).sort((a, b) => depthOf(b) - depthOf(a))) drawItem(i); eye.x = x; eye.y = y; Z = S * zoom; if (!quiet) { reel.mark(TOP); drawGuide(); drawTool(); drawHeld(); drawFx(); } g.restore();
 };
 let acc = 0;
 return {
