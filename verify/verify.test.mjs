@@ -46,5 +46,6 @@ test('調べ方: 塗り直しを省く決まりをわざと壊すと、見つけ
   assert.ok(broken('reach(s.now, b); reach(s.shown, b);', 'reach(s.now, b);')); // 消えた所を塗り直さない
   assert.ok(broken('join(s.box!); join(s.wasBox!);'.replaceAll('!', ' '), 'join(s.box );')); // その場で描く段の、前にいた所を塗り直さない
   assert.ok(broken(' : !strips[k].wasLive', ' : true')); // その場で描く段が、ふつうの段に変わったときに、前にいた所を塗り直さない
+  assert.ok(broken('if (kept) { kept = false; s.now = s.shown; return; }', '')); // 前のコマのままにするはずの段に、捨てるはずのものを描く
   assert.ok(broken('dirty() { stale = true;', 'dirty() {')); // 画面の大きさが変わっても、塗り直さない
 });
