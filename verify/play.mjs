@@ -4,7 +4,7 @@
 // at: '' 上から、'big' 断面、'film' 薄いもの、'cap' 大物の頭の薄いもの。tank: いまの液、spare: 薄いものを取るあいだ取っておく液、cap: 大物の頭に、まだかぶさっているか
 // left: まだ取っていない薄いものごとの、液の残り（-1 はまだ開けていない）。いま開いているものは入れない。どれがどれかは区別しない
 export const LEVELS = [ // tanks: 大物ごとの液の量（手前から）、tank: 大物がなくなったあとの量。どちらも LEVELS と、大物の作り方に合わせる。cap: 最後の大物の頭に、薄いものがかぶさっている
-  { tank: 20, tanks: [20, 20], sheets: 0 }, { tank: 13, tanks: [13], filmTank: 6, sheets: 3 }, { tank: 12, tanks: [12, 12], sheets: 0, bag: 1 }, { tank: 20, tanks: [13, 6, 20], sheets: 1, cap: 1, bag: 1 }, { tank: 4, tanks: [4, 4], sheets: 0, bag: 1 }, { tank: 10, tanks: [10, 10], sheets: 0, bag: 1 },
+  { tank: 20, tanks: [20, 20], sheets: 0 }, { tank: 13, tanks: [13], filmTank: 6, sheets: 3 }, { tank: 12, tanks: [12, 12], sheets: 0, bag: 1 }, { tank: 20, tanks: [13, 6, 20], sheets: 1, cap: 1, bag: 1 }, { tank: 4, tanks: [4, 4], sheets: 0, bag: 1 }, { tank: 10, tanks: [10, 10], sheets: 0, bag: 1 }, { tank: 8, tanks: [], filmTank: 10, sheets: 3, bag: 1 },
 ];
 export const model = (L, { more = 1 } = {}) => {
   const fulls = [...L.tanks, L.tank].map(n => Math.round(n * more)), full = bigs => fulls[L.tanks.length - bigs], film = L.filmTank ? Math.round(L.filmTank * more) : 0, start = { at: '', tank: fulls[0], spare: 0, bigs: L.tanks.length, small: 2, cap: !!L.cap, left: Array(L.sheets - (L.cap ?? 0)).fill(-1) };

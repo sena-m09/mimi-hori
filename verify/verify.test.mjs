@@ -17,13 +17,13 @@ for (const [i, L] of play.LEVELS.entries()) for (const [name, more] of [['', 1],
 test('液: 本物の量、ものの数、薄いものへの出入りが、調べた決まりと同じ（見本だけ）', () => { // 全部の状態ではなく、いくつかの場面だけを本物で見る
   const b = boot({ blind: true, src }), G = b.G, wait = () => { for (let k = 0; k < 120 && G.turn; k++) b.tick(); }, pour = () => { const t = G.tank, x = b.W / 2, y = 300; b.draw = true; b.tick(); b.tool(0); b.ev('pointerdown', x, y); for (let k = 0; k < 60 && G.tank === t && t; k++) b.tick(); b.ev('pointerup', x, y); b.tick(3); return t - G.tank; };
   for (const [i, L] of play.LEVELS.entries()) for (const more of [1, 1.25]) {
-    G.path = { done: 6, owed: 0, gear: more > 1 ? ['foam'] : [] }; G.reset(undefined, i + 1); assert.equal(G.packing, !!L.bag); G.bag = []; const M = play.model(L, { more }), items = G.above.items, sheets = items.filter(q => q.kind === 'sheet');
+    G.path = { done: 7, owed: 0, gear: more > 1 ? ['foam'] : [] }; G.reset(undefined, i + 1); assert.equal(G.packing, !!L.bag); G.bag = []; const M = play.model(L, { more }), items = G.above.items, sheets = items.filter(q => q.kind === 'sheet');
     const full = M.full(L.tanks.length); assert.equal(G.tank, full); assert.equal(items.filter(q => q.kind === 'big').length, L.tanks.length); assert.equal(sheets.length, L.sheets); assert.equal(sheets.some(q => q.cap), !!L.cap);
     for (const q of sheets) { G.enter(q); wait(); assert.equal(G.mode, 'film'); const t = G.tank; if (M.film) assert.equal(t, M.film); let used = pour(); used += pour(); assert.ok(used >= 2); b.key('Escape'); wait(); assert.equal(G.mode, 'above'); assert.equal(G.tank, M.film ? full : t - used); G.enter(q); wait(); assert.equal(G.tank, t - used); b.key('Escape'); wait(); }
-    const big = items.find(q => q.kind === 'big'); G.enter(big); wait(); assert.equal(G.mode, 'side'); for (let k = 0; k < 400 && G.tank; k++) pour(); assert.equal(G.tank, 0); assert.equal(pour(), 0); assert.equal(G.tank, 0);
+    const big = items.find(q => q.kind === 'big'); if (!big) continue; G.enter(big); wait(); assert.equal(G.mode, 'side'); for (let k = 0; k < 400 && G.tank; k++) pour(); assert.equal(G.tank, 0); assert.equal(pour(), 0); assert.equal(G.tank, 0);
   }
 });
-for (let lv = 1; lv <= 6; lv++) test(`レベル${lv}: はじめの並びのどれを残しても、残りの全部へ行ける。奥へ落ちたものへも行ける`, t => {
+for (let lv = 1; lv <= 7; lv++) test(`レベル${lv}: はじめの並びのどれを残しても、残りの全部へ行ける。奥へ落ちたものへも行ける`, t => {
   const { looked, bad } = reach(lv); assert.deepEqual(bad, []); t.diagnostic(`並び ${looked}`);
 });
 
@@ -46,5 +46,6 @@ test('調べ方: 塗り直しを省く決まりをわざと壊すと、見つけ
   assert.ok(broken('reach(s.now, b); reach(s.shown, b);', 'reach(s.now, b);')); // 消えた所を塗り直さない
   assert.ok(broken('join(s.box!); join(s.wasBox!);'.replaceAll('!', ' '), 'join(s.box );')); // その場で描く段の、前にいた所を塗り直さない
   assert.ok(broken(' : !strips[k].wasLive', ' : true')); // その場で描く段が、ふつうの段に変わったときに、前にいた所を塗り直さない
+  assert.ok(broken('if (kept) { kept = false; s.now = s.shown; return; }', '')); // 前のコマのままにするはずの段に、捨てるはずのものを描く
   assert.ok(broken('dirty() { stale = true;', 'dirty() {')); // 画面の大きさが変わっても、塗り直さない
 });
