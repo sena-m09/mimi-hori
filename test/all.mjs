@@ -15,6 +15,8 @@ const JOBS = [ // [見ること, コマンド, 出力の見方, 環境変数]。
   ...['3 3', '5 3'].map(q => ['曲がり角のある大物: 強化した道具で考えずに引いても、丸ごと抜けない', `gear.mjs geared ${q}`, none, { GEAR: ALL }]),
   ...LV.map(n => [`レベル${n}: ぜんぶ強化して、でたらめに触っても、壊れない`, `monkey.mjs 9 120 ${n}`, out => /^ok /m.test(out), { GEAR: ALL }]),
   ['はりつく吸盤を、薄い膜で使える', 'filmhold.mjs', () => true],
+  ...LV.map(n => [`レベル${n}: ボーナスを足しても、丁寧に取るのがいちばん高い`, `bonus.mjs hands ${n} 3`, out => JSON.parse(out.trim().split('\n').at(-1)).丁寧がいちばん]),
+  ['どれを1つ割っても、割らずにゆっくり取ったほうが高い', 'bonus.mjs cuts', out => { const r = JSON.parse(out.trim()); return r.比べた数 > 1000 && !r.割ったほうが得; }],
   ['レベルが1つずつ開き、強化を選べる', 'gear.mjs path', out => out.includes('よし') && !out.includes('だめ')],
 ];
 const cwd = new URL('.', import.meta.url), t0 = Date.now(); fs.mkdirSync(new URL('shots/', cwd), { recursive: true }); let bad = 0, n = 0;

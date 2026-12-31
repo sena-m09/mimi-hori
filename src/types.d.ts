@@ -52,7 +52,7 @@ type Item = Flake | Big | Sheet;
 interface FilmSpec { at: number[]; size: number[]; ends: number; dots: number; seams: number } // まん中、半径、浮いた端の数、ねばる粒の数、裂けやすいすじの数
 interface Cell { x: number; y: number; hp: number; skin: number; dot: boolean; seam: boolean; wet: number; tick: number; near: Cell[]; under?: boolean; pull?: number } // 膜の点。hp: 壁へのくっつき、skin: 耳かきでこそげるまで、under: 上に別の膜がある
 interface Film { x: number; y: number; w: number; h: number; cells: Cell[]; ends: { x: number; y: number; nx: number; ny: number; cell: Cell; t: number }[]; dots: { x: number; y: number; r: number; k: number }[]; seams: { o: number; p: number }[]; way: number[]; rim: Pt[]; full: number; front: HTMLCanvasElement; back: HTMLCanvasElement } // way: すじの向き、full: 初めの点の数
-interface Sheet extends ItemBase { kind: 'sheet'; spec: FilmSpec[]; seed: number; films?: Film[]; tank?: number; cap?: boolean } // cap: 大物の頭にかぶさっているもの。上から見た、薄いもの。重なった膜は合わせて1つ
+interface Sheet extends ItemBase { kind: 'sheet'; spec: FilmSpec[]; seed: number; films?: Film[]; most?: number[]; tank?: number; cap?: boolean } // cap: 大物の頭にかぶさっているもの。most: 初めにあった膜の、点の数（取れる最高点を出すため）。上から見た、薄いもの。重なった膜は合わせて1つ
 interface FilmPiece { kind: 'film'; img: HTMLCanvasElement; mm2: number; w: number; h: number; ox: number; oy: number; r: number; whole: boolean; slot?: number } // 取れた膜。ox, oy: 絵のまん中からのずれ
 
 // ── 取れたもの ──────────────────────────────────────
