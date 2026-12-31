@@ -21,11 +21,11 @@ if (mode === 'path') {
   const b = boot({ dpr: 2, path: null }), G = b.G, ok = (c, s) => { console.log(c ? 'よし' : 'だめ', s); if (!c) process.exitCode = 1; }, finish = () => { G.tray.push(G.above.chip(12)); for (const i of G.above.items) i.where = 'gone'; b.tick(260); };
   ok(G.level === 1 && !G.picking, '初めては、レベル1から'); b.tick(2); b.tool('lv2'); ok(G.level === 1 && G.hint.includes('開く'), '取り終える前は、レベル2を選べない'); b.shot('shots/gear-start.png');
   const picks = (process.argv[3] ?? 'motor,wide,fork,hold,spring,foam').split(',');
-  const LV = [1, 2, 3, 4, 5, 6, 7], after = lv => LV[LV.indexOf(lv) + 1] ?? lv;
+  const GIFT = [0, 1, 2, 3, 5, 6], LV = [1, 2, 3, 4, 5], after = lv => LV[LV.indexOf(lv) + 1] ?? lv;
   for (const [q, lv] of LV.entries()) { const n = q + 1, to = after(lv);
-    if (G.packing) { b.shot(`shots/gear-pack.png`); b.tool('kit1'); b.tool('kit0'); ok(G.bag.join() === 'swab', 'もちものは、1つだけ選べる'); b.tool('start'); } finish(); ok(G.path.done === lv && G.path.owed === (n > 6 ? 0 : 1), n > 6 ? '強化を全部持ったあとは、増えない' : `レベル${lv}を取り終えると、強化を1つ選べる`); if (n < 3) b.shot(`shots/gear-end${n}.png`); if (n > 6) break;
-    b.tick(2); b.tool('next'); ok(G.picking && !G.ui.some(u => u.id === 'take'), '選ぶまで、先へ進めない'); b.shot(`shots/gear-pick${n}.png`); b.tick(2); b.tool('up' + picks[n - 1]); b.shot(`shots/gear-pick${n}b.png`); b.tick(2); b.tool('take'); ok(!G.picking && G.level === to && G.path.gear.length === n, `選ぶと、レベル${to}が始まる（${G.path.gear.join('、')}、液${G.tank}）`); b.shot(`shots/gear-level${n}.png`);
+    if (G.packing) { b.shot(`shots/gear-pack.png`); b.tool('kit1'); b.tool('kit0'); ok(G.bag.join() === 'swab', 'もちものは、1つだけ選べる'); b.tool('start'); } finish(); ok(G.path.done === lv && G.path.owed === GIFT[n] - GIFT[n - 1], `レベル${lv}を取り終えると、強化を${GIFT[n] - GIFT[n - 1]}つ選べる`); if (n < 3) b.shot(`shots/gear-end${n}.png`); if (n > 4) break;
+    b.tick(2); b.tool('next'); ok(G.picking && !G.ui.some(u => u.id === 'take'), '選ぶまで、先へ進めない'); b.shot(`shots/gear-pick${n}.png`); for (let k = GIFT[n - 1]; k < GIFT[n]; k++) { b.tick(2); b.tool('up' + picks[k]); b.shot(`shots/gear-pick${n}b.png`); b.tick(2); b.tool('take'); } ok(!G.picking && G.level === to && G.path.gear.length === GIFT[n], `選ぶと、レベル${to}が始まる（${G.path.gear.join('、')}、液${G.tank}）`); b.shot(`shots/gear-level${n}.png`);
   }
-  b.tool('lv1'); ok(G.level === 1 && !G.picking, '取り終えたレベルは、また遊べる'); finish(); ok(G.path.done === 7 && !G.path.owed, 'もう一度取り終えても、強化は増えない');
+  b.tick(2); b.tool('total'); b.tick(2); ok(G.ledger, '最後まで取り終えると、総合の点を見られる'); b.tool('lv1'); b.tick(2); b.tool('up' + picks[5]); b.tick(2); b.tool('take'); ok(G.path.gear.length === 6, '5つで、強化が6つともそろう'); ok(G.level === 1 && !G.picking, '取り終えたレベルは、また遊べる'); finish(); ok(G.path.done === 5 && !G.path.owed, 'もう一度取り終えても、強化は増えない');
   G.path = { done: 3, owed: 3, gear: [] }; G.visit(4); for (let k = 0; k < 3; k++) { b.tick(2); b.tool(G.ui.find(u => String(u.id).startsWith('up')).id); b.tick(2); b.tool('take'); } ok(G.level === 4 && G.path.gear.length === 3, '前から遊んでいた人は、取り終えた分だけ続けて選べる');
 }

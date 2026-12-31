@@ -68,13 +68,12 @@ type Got = Piece | Flake | FilmPiece;
 interface Flying { i: Got; t: number; x: number; y: number; wait: number }
 
 // ── 画面と入力 ──────────────────────────────────────
-type ButtonId = 'start' | 'take' | `up${string}` | `kit${number}` | 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | `lv${number}` | number; // 数は道具
+type ButtonId = 'start' | 'take' | `up${string}` | `kit${number}` | 'sound' | 'again' | 'back' | 'near' | 'far' | 'next' | 'total' | 'sheet' | 'tour' | `lv${number}` | number; // 数は道具
 interface Button { id: ButtonId; x: number; y: number; w: number; h: number }
 interface Finger { id: number; x: number; y: number; mouse: boolean; up: number; dead?: boolean }
 type Spot = { x: number; y: number; s: number; r: number };
 interface Turn { i: Big | Sheet; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
 
 // 確認用のスクリプト（test/）が、中を見るために置く入り口
-declare var __earTrial: boolean | undefined; // 試しのページだけが立てる
 declare var __earTest: ((game: object) => void) | undefined;
 declare var webkitAudioContext: typeof AudioContext | undefined;

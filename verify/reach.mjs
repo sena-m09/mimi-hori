@@ -1,12 +1,13 @@
 // 残ったものの所まで、「奥へ」「手前へ」で必ず行けるかを、本物の game.js の ahead、behind、limit、near で調べる
 // 1. はじめの並びから、どの小さいものと薄いものを残しても（残し方の全部）、止まった所のどこからでも、残りの全部に手が届く所へ行ける
 // 2. 奥へ落ちた1つが、sink の許す深さのどこ（1きざみの全部）にあっても、どこからでも手が届く所へ行ける
+// せき止められている小さいもの（レベル4）は、どれも同じ深さにいるので、6つだけを見る。大物のうしろから出てくるもの（レベル5）は、2 で1つだけ見る
 // 手が届く: near が真で、目より奥にある。画面の中の向きや、実際に取れるかは、test/ で指を流して見ている
 import { boot } from '../test/run.mjs';
 export const SAFE = 'はじめの並び', FALLEN = '奥へ落ちたもの';
 export function reach(level, { src = new URL('../game.js', import.meta.url), layouts = true } = {}) {
   const b = boot({ blind: true, src }), G = b.G, A = G.above, T = A.T, cam = A.cam; G.reset(undefined, level); G.bag = []; b.tick();
-  const all = A.items, bigs = all.filter(i => i.kind === 'big').sort((p, q) => p.z - q.z), small = all.filter(i => i.kind !== 'big' && !i.cap), cap = all.find(i => i.cap), bad = []; let looked = 0;
+  if (!A.items.some(i => i.kind === 'flake')) A.items.push({ ...A.chip(12), a: 1, z: 60, z0: 60, where: 'wall' }); for (const i of A.items) i.stuck = false; const dammed = A.dam.front, all = A.items, bigs = all.filter(i => i.kind === 'big').sort((p, q) => p.z - q.z), small = all.filter(i => i.kind !== 'big' && !i.cap).slice(0, dammed ? 6 : 99), cap = all.find(i => i.cap), bad = []; let looked = 0;
   // cam.z から、「奥へ」「手前へ」で行ける所の全部。go と depart の計算と同じ: 1より近ければ動かない
   const go = (z, way) => { cam.z = z; const to = way > 0 ? A.ahead() : A.behind() ?? Math.max(0, z - 220); return to === null || Math.abs(to - z) < 1 ? z : to; };
   const stops = from => { const got = new Set(from), todo = [...from]; while (todo.length) { const z = todo.pop(); for (const w of [1, -1]) { const to = go(z, w); if (!got.has(to)) { got.add(to); todo.push(to); } } } return got; };
