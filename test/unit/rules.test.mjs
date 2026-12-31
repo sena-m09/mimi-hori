@@ -1,6 +1,6 @@
 // 計算だけの所の小さなテスト。本物の game.js を、絵を描かずに動かして見る。node --test で流す
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { boot } from '../run.mjs';
+import { boot } from '../run.mjs'; import { perfect } from '../bonus.mjs';
 const src = new URL('../../game.js', import.meta.url), MM = .068, KEY = 'mimihori.path2', HIGH = 'mimihori.high2', OLD = 'mimihori.high';
 const start = (o = {}) => boot({ blind: true, src, ...o }), press = (b, id) => { b.draw = true; b.tick(); const u = b.G.ui.find(u => u.id === id); assert.ok(u, `ボタン ${id} がある`); b.ev('pointerdown', u.x + u.w / 2, u.y + u.h / 2); b.ev('pointerup', u.x + u.w / 2, u.y + u.h / 2); };
 const clear = b => { for (const i of b.G.above.items) i.where = 'gone'; b.tick(); }, plain = v => JSON.parse(JSON.stringify(v)); // clear: ぜんぶ取り終えたことにする
@@ -64,3 +64,18 @@ test('大物の形: 同じ種なら同じ形で、大きさと長さがある', 
   const b = start(); for (let seed = 1; seed <= 200; seed++) for (const i of [0, 1, 2]) { const p = b.makePlug(seed, i); assert.deepEqual(plain(p), plain(b.makePlug(seed, i))); assert.ok(p.area > 0 && p.len > 0 && p.w.every(w => w > 0) && p.stick.every(([k]) => k >= 0 && k < p.w.length), `種 ${seed} の ${i}`); }
 });
 test('ページ: index.html は plugs.js、game.js の順に読み込む', () => assert.match(fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), /src="plugs\.js"[^]*src="game\.js"/));
+
+test('ボーナス: ぜんぶまるごとなら率は100%。土台の点は変わらず、合計は土台とボーナスの和', () => {
+  for (let level = 1; level <= 7; level++) { const { G } = start({ seed: level }); G.reset(undefined, level); perfect(G); const r = G.tally({ used: 0, spent: 0, winces: 0 }); assert.ok(r.rate > .999, `レベル${level}`); assert.equal(r.base, G.total); assert.equal(r.sum, r.base + r.lines.reduce((a, l) => a + l.gain, 0)); assert.ok(r.lines.every(l => l.gain > 0)); assert.ok(r.lines[0].gain > r.lines[1].gain && r.lines[1].gain > r.lines[2].gain && r.lines[2].gain > r.lines[3].gain); }
+});
+test('ボーナス: 痛がらせる、液を使う、遅いと、その分だけ減り、0より下がらない', () => {
+  const { G } = start(); perfect(G); const gain = (n, o) => G.tally({ used: 0, spent: 0, winces: 0, ...o }).lines[n].gain;
+  assert.ok(gain(1, {}) > gain(1, { winces: 1 })); assert.equal(gain(1, { winces: 50 }), 0); assert.ok(gain(2, {}) > gain(2, { used: 5 })); assert.equal(gain(2, { used: 999 }), 0); assert.equal(gain(3, { spent: G.par() }), gain(3, {})); assert.ok(gain(3, { spent: G.par() * 1.5 }) < gain(3, {})); assert.equal(gain(3, { spent: 1e5 }), 0);
+});
+test('ボーナス: 液の割り当ては、強化しても変わらない。早さは、割ると付かない', () => {
+  const a = start().G, b = start({ path: path(6, 0, ['foam']) }).G; b.reset(undefined, 1); assert.ok(b.tank > a.tank); assert.equal(b.ration(), a.ration()); perfect(a); a.tray.pop(); assert.equal(a.tally({ used: 0, spent: 0, winces: 0 }).lines[3].gain, 0);
+});
+test('ボーナス: 使った液は、減らした所で必ず数える', () => { assert.equal(fs.readFileSync(new URL('../../src/game.ts', import.meta.url), 'utf8').match(/\btank(--| -= )/g).length, 1); });
+test('記録: 前の最高点は消さず、ボーナスを足した点は別の名前で残す', () => {
+  const b = start({ store: { [HIGH]: '{"1":99990}' } }); b.G.reset(undefined, 1); perfect(b.G); clear(b); assert.equal(b.G.phase, 'end'); assert.equal(JSON.parse(b.kept[HIGH])[1], 99990); assert.equal(JSON.parse(b.kept['mimihori.high3'])[1], b.G.sums.sum); assert.equal(JSON.parse(b.kept['mimihori.clean'])[1], 100);
+});
