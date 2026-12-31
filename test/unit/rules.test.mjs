@@ -15,6 +15,7 @@ test('点: 大物は大きさ×長さ、小さいものは大きさ×40、薄い
 test('点: 割ると、合わせた点が減る', () => {
   const { G } = start(), sum = a => { G.tray.length = 0; G.tray.push(...a); return G.total; };
   for (const area of [4000, 12000, 30000]) for (const mm of [8, 15, 30]) for (const k of [.2, .5]) assert.ok(sum([{ kind: 'big', area: area * k, mm: mm * k }, { kind: 'big', area: area * (1 - k), mm: mm * (1 - k) }]) < sum([{ kind: 'big', area, mm }]));
+  for (const mm2 of [366, 760]) assert.ok(sum([{ kind: 'film', mm2: mm2 / 2, worth: .06 }, { kind: 'film', mm2: mm2 / 2, worth: .06 }]) < sum([{ kind: 'film', mm2, worth: .06 }]));
   for (const mm2 of [20, 60, 120]) assert.ok(sum([{ kind: 'film', mm2: mm2 / 2 }, { kind: 'film', mm2: mm2 / 2 }]) < sum([{ kind: 'film', mm2 }]));
 });
 test('最高点: 上がったときだけ、レベルごとに残る', () => {
@@ -22,7 +23,7 @@ test('最高点: 上がったときだけ、レベルごとに残る', () => {
   assert.ok(play(8) < 500); assert.equal(JSON.parse(b.kept[HIGH])[1], 500); const n = play(60); assert.ok(n > 500); assert.deepEqual(JSON.parse(b.kept[HIGH]), { 1: n });
 });
 test('強化: 手触りの数字に、書いた倍率がそのまま掛かる。外すと元に戻る', () => {
-  const b = start(), { G } = b; for (const q of G.GEARS) for (const [key, of] of [['above', G.above], ['sheet', G.film]]) { G.path = path(6, 0, []); const was = plain(of.T); G.path = path(6, 0, [q.id]); const now = plain(of.T); G.path = path(6, 0, []);
+  const b = start(), { G } = b; for (const q of G.GEARS) for (const [key, of] of [['above', G.above], ['sheet', G.film]]) { G.path = path(7, 0, []); const was = plain(of.T); G.path = path(7, 0, [q.id]); const now = plain(of.T); G.path = path(7, 0, []);
     for (const k of Object.keys(was)) { const m = q[key]?.[k] ?? 1, want = [was[k]].flat().map(v => v * m); assert.deepEqual([now[k]].flat(), want, `${q.id} ${key}.${k}`); } assert.deepEqual(plain(of.T), was); }
 });
 test('強化: 倍率を書いた数字は、どれも本当にある', () => {
@@ -30,8 +31,8 @@ test('強化: 倍率を書いた数字は、どれも本当にある', () => {
   for (const q of [...G.GEARS, ...G.ITEMS]) for (const [key, of] of Object.entries(has)) for (const k of Object.keys(q[key] ?? {})) assert.ok(k in of, `${q.id} の ${key}.${k}`);
 });
 test('液の量: レベルごとの量と、泡の液の1.25倍', () => {
-  const { G } = start(), tanks = gear => [1, 2, 3, 4, 5, 6].map(n => { G.path = path(6, 0, gear); G.reset(undefined, n); return G.tank; });
-  assert.deepEqual(tanks([]), [20, 13, 12, 13, 4, 10]); assert.deepEqual(tanks(['foam']), [25, 16, 15, 16, 5, 13]);
+  const { G } = start(), tanks = gear => [1, 2, 3, 4, 5, 6, 7].map(n => { G.path = path(7, 0, gear); G.reset(undefined, n); return G.tank; });
+  assert.deepEqual(tanks([]), [20, 13, 12, 13, 4, 10, 8]); assert.deepEqual(tanks(['foam']), [25, 16, 15, 16, 5, 13, 10]);
 });
 test('保存: 進み具合は、開き直しても同じ', () => {
   const b = start({ path: null }); clear(b); assert.deepEqual(JSON.parse(b.kept[KEY]), path(1, 1, [])); const c = start({ path: null, store: b.kept }); assert.ok(c.G.picking); press(c, 'upmotor'); press(c, 'take'); assert.equal(c.G.level, 2);
@@ -46,7 +47,15 @@ test('液の量: 大物が変わると、その大物の量になる', () => {
 });
 test('保存: 壊れた中身でも始められる', () => {
   for (const v of ['', '{', 'null', '[]', '{"done":"x","owed":null,"gear":7}', '{"done":-3,"owed":-1,"gear":["ない"]}']) { const { G } = start({ path: null, store: saved(v) }); assert.deepEqual(plain(G.path), path(0, 0, []), v); assert.equal(G.level, 1); }
-  assert.deepEqual(plain(start({ path: null, store: saved(path(99, 0, ['motor', 'motor', 'ない'])) }).G.path), path(6, 0, ['motor']));
+  assert.deepEqual(plain(start({ path: null, store: saved(path(99, 0, ['motor', 'motor', 'ない'])) }).G.path), path(7, 0, ['motor']));
+});
+test('保存: 6つ取り終えていた人は、記録も強化も残って、7つ目だけが新しく開く', () => {
+  const gear = ['motor', 'hold', 'spring', 'foam', 'fork', 'wide'], high = '{"1":16500,"4":30210,"6":41000}', store = { [KEY]: JSON.stringify(path(6, 0, gear)), [HIGH]: high, 'mimihori.longest': '31' }, b = start({ path: null, store }), { G } = b;
+  assert.equal(G.level, 7); assert.equal(G.picking, null); assert.deepEqual(plain(G.path), path(6, 0, gear)); assert.equal(b.kept[HIGH], high); b.draw = true; b.tick(); for (let n = 1; n <= 7; n++) { press(b, `lv${n}`); assert.equal(G.level, n); }
+  press(b, 'start'); G.tray.push(G.above.chip(12)); const n = G.total; clear(b); assert.deepEqual(JSON.parse(b.kept[KEY]), path(7, 0, gear)); assert.deepEqual(JSON.parse(b.kept[HIGH]), { ...JSON.parse(high), 7: n }); assert.equal(b.kept['mimihori.longest'], '31');
+});
+test('保存: 途中まで開けていた人は、同じ所から続けられる', () => {
+  for (let done = 0; done <= 5; done++) { const gear = ['motor', 'hold', 'spring', 'foam', 'fork'].slice(0, done), b = start({ path: null, store: saved(path(done, 0, gear)) }); assert.deepEqual(plain(b.G.path), path(done, 0, gear)); assert.equal(b.G.level, done + 1); press(b, 'lv7'); assert.equal(b.G.level, done + 1); }
 });
 test('保存: 使えない端末でも始められる', () => {
   const b = start({ path: null, shut: true }); assert.equal(b.G.level, 1); clear(b); assert.equal(b.G.path.done, 1);
@@ -57,7 +66,7 @@ test('大物の形: 同じ種なら同じ形で、大きさと長さがある', 
 test('ページ: index.html は plugs.js、game.js の順に読み込む', () => assert.match(fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), /src="plugs\.js"[^]*src="game\.js"/));
 
 test('ボーナス: ぜんぶまるごとなら率は100%。土台の点は変わらず、合計は土台とボーナスの和', () => {
-  for (let level = 1; level <= 6; level++) { const { G } = start({ seed: level }); G.reset(undefined, level); perfect(G); const r = G.tally({ used: 0, spent: 0, winces: 0 }); assert.ok(r.rate > .999, `レベル${level}`); assert.equal(r.base, G.total); assert.equal(r.sum, r.base + r.lines.reduce((a, l) => a + l.gain, 0)); assert.ok(r.lines.every(l => l.gain > 0)); assert.ok(r.lines[0].gain > r.lines[1].gain && r.lines[1].gain > r.lines[2].gain && r.lines[2].gain > r.lines[3].gain); }
+  for (let level = 1; level <= 7; level++) { const { G } = start({ seed: level }); G.reset(undefined, level); perfect(G); const r = G.tally({ used: 0, spent: 0, winces: 0 }); assert.ok(r.rate > .999, `レベル${level}`); assert.equal(r.base, G.total); assert.equal(r.sum, r.base + r.lines.reduce((a, l) => a + l.gain, 0)); assert.ok(r.lines.every(l => l.gain > 0)); assert.ok(r.lines[0].gain > r.lines[1].gain && r.lines[1].gain > r.lines[2].gain && r.lines[2].gain > r.lines[3].gain); }
 });
 test('ボーナス: 痛がらせる、液を使う、遅いと、その分だけ減り、0より下がらない', () => {
   const { G } = start(); perfect(G); const gain = (n, o) => G.tally({ used: 0, spent: 0, winces: 0, ...o }).lines[n].gain;
