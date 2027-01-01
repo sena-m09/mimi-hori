@@ -78,7 +78,8 @@
 
 ## ファイル
 
-- `index.html`: ページ
+- `index.html`: ページ。先頭に、共有したリンクに出る題名、説明、画像のタグがある
+- `img/`: 共有したリンクに出る画像（`og.png`、1200×630）と、タブ（`favicon.png`）とホーム画面（`apple-touch-icon.png`）のアイコン。ゲームの色に合わせて描いた、耳と耳かきの絵。SNS は前の画像を覚えていることがあるので、差し替えるときは名前も変える
 - `src/game.ts`: ゲーム本体。先頭に手触りの数字（断面は `SIDE`、上からは `ABOVE`、壁の正面は `SHEET`、筒むきは `WRAP`）、レベルの中身（`LEVELS`。大物の場所と作り方、薄いもの、小さいもの、液の量）、耳の色と形（`LOOKS`）、強化（`GEARS`、`OFFERS`）、もちもの（`ITEMS`）、確かめた大物の種（`KNOTS`、`HOOKS`、`TANGLES`、`RINGS`）。点は `points`、ボーナスは `BONUS`、`PAR`、`tally`
 - `src/plugs.ts`: 大物の形を、種（数）から作る `makePlug(種, 何番目)`。同じ種なら同じ形。出す型は `USE` の並びで足し引きする。形ごとに大きさ `area` と長さ `len` を持ち、`sizeOf(節の並び)` で割れたかけらの大きさも測れる（取れたものは `tray` の `area` と `mm` に入る）
 - `src/types.d.ts`: 上の2つで使う型
