@@ -5,4 +5,5 @@ const meta = k => html.match(new RegExp(`<meta (?:property|name)="${k}" content=
 test('共有のタグのアドレスは、共有の文に入れるアドレスと同じ', () => { assert.equal(meta('og:url'), HOME); assert.equal(href('canonical'), HOME); });
 test('題名、説明、大きい画像の指定がある', () => { for (const k of ['description', 'og:title', 'og:description', 'og:image:alt']) assert.ok(meta(k), k); assert.equal(meta('twitter:card'), 'summary_large_image'); });
 test('画像は全部のアドレスで書いてあり、書いた大きさのとおり', () => { const at = meta('og:image'); assert.ok(at.startsWith(HOME)); assert.deepEqual(size(at.slice(HOME.length)), [+meta('og:image:width'), +meta('og:image:height')]); });
+test('X に出る画像は、ほかの共有先に出る画像と同じ', () => { assert.equal(meta('twitter:image'), meta('og:image')); });
 test('アイコンがある', () => { assert.deepEqual(size(href('icon')), [64, 64]); assert.deepEqual(size(href('apple-touch-icon')), [180, 180]); });
