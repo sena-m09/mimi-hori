@@ -88,7 +88,7 @@
 断面（`side`）、上から（`above`）、壁の正面（`film`）、筒むき（`tube`）は、別々の座標と動きを持ちます。断面のうち、つながったもの（`chain`）、かみ合ったもの（`twin`）、特大のもの（`giant`）は、節とばねの動きとは別に作ってあります。大物の進み具合は `side.state` で上からの絵に映します。切り替わりは `enter`、`leave`、`drawTurn` にあります。次に止まる所は、`above` の `ahead` と `behind` が決めます。
 
 - `verify/`: 形式検証。`explore.mjs` が状態を全部たどり、`progress.mjs`（レベルと強化）、`play.mjs`（液と残り）、`reach.mjs`（残ったものへの道）を調べる
-- `docs/`: レベル1から7の設計（`levels.md`）、描く手間を省く仕組み（`drawing.md`）、いまの状態と次にやること（`status.md`）
+- `docs/`: レベル1から5の設計（`levels.md`）、描く手間を省く仕組み（`drawing.md`）、いまの状態と次にやること（`status.md`）
 - `trials/`: 本体に入れる前の小さな試し。薄い耳垢をめくる `peel/` と、曲がり角の塊を抜く `corner/`、筒むきの `tsutsu/`
 
 ## 直す
