@@ -3,7 +3,7 @@ import { boot } from './run.mjs'; let bad = 0; const ok = (what, v) => { if (!v)
 const KEY = 'mimihori.tour5', blank = { path: null, blind: true }, play = (b, level, r) => { b.G.reset(undefined, level); b.G.bag = []; b.G.tray.push(b.G.above.chip(r)); for (const i of b.G.above.items) i.where = 'gone'; b.tick(); return b.G.sums.sum; }, press = (b, id) => { b.draw = true; b.tick(); b.tool(id); };
 let b = boot(blank), T = b.G.tour; const got = [1, 2, 3, 4].map(n => play(b, n, 20 + n)); ok('4つまででは、最高点にならない', !T.best && [1, 2, 3, 4].every(n => T.now[n].n === got[n - 1]));
 b = boot({ ...blank, store: { ...b.kept } }); T = b.G.tour; got.push(play(b, 5, 30)); const sum = () => Object.values(T.now).reduce((a, q) => a + q.n, 0); ok('閉じて続きから遊んでも、合計に入る', sum() === got.reduce((a, n) => a + n) && T.best === sum());
-ok('レベル5を取り終えると、総合がすぐ出る', b.G.ledger); b.draw = true; b.tick(200); const { share, card, words, copy, copied } = b.els, text = () => `耳垢${sum().toLocaleString('ja-JP')}点分を掃除！\n#ミミホリ`;
+ok('レベル5を取り終えると、総合がすぐ出る', b.G.ledger); b.draw = true; b.tick(200); const { share, card, words, copy, copied } = b.els, text = () => `${sum().toLocaleString('ja-JP')}点分の耳そうじ！\n#ミミホリ`;
 ok('ボタンは、やり直しと共有', b.G.ui.some(u => u.id === 'tour') && share.hidden === false); const sent = [], wait = () => new Promise(r => setImmediate(r)), HOME = 'https://sena-m09.github.io/mimi-hori/';
 b.nav.share = async d => { sent.push(d); }; share.onclick(); await wait(); ok('端末の共有画面に、総合の点とアドレスを渡す', sent.length === 1 && sent[0].text === `${text()}\n${HOME}` && !card.open);
 b.nav.share = async () => { throw Object.assign(Error(), { name: 'AbortError' }); }; share.onclick(); await wait(); ok('共有をやめたら、何も出さない', !card.open);
