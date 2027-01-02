@@ -15,5 +15,5 @@ export default defineConfig(
   } },
   { files: ['src/**/*.ts'], languageOptions: { sourceType: 'script', globals: globals.browser } },
   { files: ['src/types.d.ts'], rules: { 'no-var': 'off' } }, // ページ全体の名前は var でしか書けない
-  { files: ['**/*.mjs'], languageOptions: { globals: globals.node } },
+  { files: ['**/*.ts'], ignores: ['src/'], languageOptions: { globals: globals.node } },
 );

@@ -1,17 +1,17 @@
 // 形式検証。ゲームの決まりを状態の移り変わりとして書き、とりうる状態を全部たどって調べる。node --test で流す
 // 何が証明で、何がそうでないかは docs/checks.md
 import test from 'node:test'; import assert from 'node:assert/strict'; import { execFile } from 'node:child_process'; import { promisify } from 'node:util'; import { availableParallelism } from 'node:os';
-import { boot } from '../test/run.mjs'; import { explore } from './explore.mjs'; import * as progress from './progress.mjs'; import * as play from './play.mjs'; import * as reel from './reel.mjs'; import { reach } from './reach.mjs';
-const clean = r => assert.deepEqual(r.bad, []), src = new URL('../game.js', import.meta.url), names = r => r.bad.map(b => b.name);
+import { boot } from '../test/run.ts'; import { explore, type Next, type Rules } from './explore.ts'; import * as progress from './progress.ts'; import * as play from './play.ts'; import * as reel from './reel.ts'; import { reach } from './reach.ts';
+const clean = (r: { bad: unknown[] }) => assert.deepEqual(r.bad, []), src = new URL('../game.js', import.meta.url), names = (r: { bad: { name: string }[] }) => r.bad.map(b => b.name);
 
 test('レベルと強化: どの状態でも決まりが守られ、どこからでも全部取り終えられる', t => {
   const r = explore(progress.checks(progress.model())); clean(r); t.diagnostic(`状態 ${r.states.length}、手 ${r.edges}`);
 });
 test('レベルと強化: 調べた決まりが、本物の game.js のボタンの動きと、全部の手で同じ', async t => {
-  const n = Math.max(1, availableParallelism()), run = promisify(execFile), file = new URL('same.mjs', import.meta.url).pathname;
-  const out = await Promise.all(Array.from({ length: n }, (_, i) => run(process.execPath, [file, i, n]).then(r => r.stdout, e => assert.fail(e.stdout || e.message)))); t.diagnostic(`比べた手 ${out.reduce((a, s) => a + +/比べた手 (\d+)/.exec(s)[1], 0)}`);
+  const n = Math.max(1, availableParallelism()), run = promisify(execFile), file = new URL('same.ts', import.meta.url).pathname;
+  const out = await Promise.all(Array.from({ length: n }, (_, i) => run(process.execPath, [file, String(i), String(n)]).then(r => r.stdout, e => assert.fail(e.stdout || e.message)))); t.diagnostic(`比べた手 ${out.reduce((a, s) => a + +/比べた手 (\d+)/.exec(s)![1], 0)}`);
 });
-for (const [i, L] of play.LEVELS.entries()) for (const [name, more] of [['', 1], ['（液を増やす強化あり）', 1.25]]) test(`レベル${i + 1}${name}: 液は0滴より減らず、満タンをこえず、どこからでも取り終えられる`, t => {
+for (const [i, L] of play.LEVELS.entries()) for (const [name, more] of [['', 1], ['（液を増やす強化あり）', 1.25]] as [string, number][]) test(`レベル${i + 1}${name}: 液は0滴より減らず、満タンをこえず、どこからでも取り終えられる`, t => {
   const r = explore(play.checks(play.model(L, { more }))); clean(r); t.diagnostic(`状態 ${r.states.length}、手 ${r.edges}`);
 });
 test('液: 本物の量、ものの数、薄いものへの出入りが、調べた決まりと同じ（見本だけ）', () => { // 全部の状態ではなく、いくつかの場面だけを本物で見る
@@ -32,16 +32,16 @@ for (const [name, frames] of Object.entries(reel.SETS)) test(`塗り直しを省
 });
 // 調べ方そのものの確認: わざと決まりを壊すと、見つけられるか
 test('調べ方: わざと壊した決まりを見つける', () => {
-  const look = (over, M = progress.model()) => names(explore({ ...progress.checks(M), ...over, first: true })), M = progress.model(), swap = f => ({ next: s => M.next(s).map(([d, to]) => [d, f(s, d, to)]) });
+  const look = (over: Partial<Rules<progress.State>>, M = progress.model()) => names(explore({ ...progress.checks(M), ...over, first: true })), M = progress.model(), swap = (f: (s: progress.State, did: string, to: progress.State) => progress.State) => ({ next: (s: progress.State) => M.next(s).map(([d, to]): Next<progress.State> => [d, f(s, d, to)]) });
   assert.ok(look(swap((s, d, to) => d === 'lv4' && !s.to && !s.owed ? { ...to, level: 4 } : to)).includes('開いていないレベルにはいない')); // 鍵のかかったレベルへ入れる
   assert.ok(look(swap((s, d, to) => d === 'take' ? { ...to, owed: s.owed } : to)).includes('強化は、取り終えたレベルの数で決まる分だけ')); // 強化を何度でももらえる
   assert.ok(look(swap((s, d, to) => d === '取り終える' ? { ...to, done: s.done, clear: s.clear, owed: s.owed } : to)).includes('どこからでも最後まで行ける')); // 取り終えても進まない
-  const P = play.model(play.LEVELS[2]), sees = f => names(explore({ ...play.checks(P), next: s => P.next(s).map(([d, to]) => [d, f(s, d, to)]) }));
+  const P = play.model(play.LEVELS[2]), sees = (f: (s: play.State, did: string, to: play.State) => play.State) => names(explore({ ...play.checks(P), next: s => P.next(s).map(([d, to]): Next<play.State> => [d, f(s, d, to)]) }));
   assert.ok(sees((s, d, to) => d === '液を1滴' ? { ...to, tank: s.tank < 0 ? s.tank : s.tank - 1 } : to).includes('液は0滴より減らない')); // 0滴でも出る
   assert.ok(names(explore({ ...play.checks(P), next: s => P.next(s).filter(([d]) => s.tank || d !== '大物を取る') })).includes('どこからでも最後まで行ける')); // 液がないと大物を取れない
 });
 test('調べ方: 塗り直しを省く決まりをわざと壊すと、見つける', () => {
-  const broken = (a, b) => Object.values(reel.SETS).some(frames => reel.look(frames, js => { assert.ok(js.includes(a), `壊す所が見つからない: ${a}`); return js.replace(a, b); }).bad);
+  const broken = (a: string, b: string) => Object.values(reel.SETS).some(frames => reel.look(frames, js => { assert.ok(js.includes(a), `壊す所が見つからない: ${a}`); return js.replace(a, b); }).bad);
   assert.ok(broken('f.under === underOf(k)', 'true')); // 下の段が変わっても、重ねた絵を使い続ける
   assert.ok(broken('reach(s.now, b); reach(s.shown, b);', 'reach(s.now, b);')); // 消えた所を塗り直さない
   assert.ok(broken('join(s.box!); join(s.wasBox!);'.replaceAll('!', ' '), 'join(s.box );')); // その場で描く段の、前にいた所を塗り直さない

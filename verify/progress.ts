@@ -1,15 +1,18 @@
 // レベルの開放と、道具の強化ともちものの決まり。src/game.ts の climb、visit、takeGear、offers、choose を、画面と手触りを抜いて書いたもの
 // done: 次のレベルまで開いている、clear: 取り終えたレベル、owed: まだ選んでいない強化の数、gear: 選んだ強化、level: いまのレベル、end: 取り終えた画面か、ledger: 総合の点の画面か、packing: もちものを選ぶ画面か、bag: 選んだもちもの、to: 強化を選ぶ画面なら、そのあと始めるレベル（0 は選ぶ画面でない）、cand: 選びかけ
+import type { Next, Rules } from './explore.ts';
+export interface State { done: number; clear: number[]; owed: number; gear: string[]; level: number; end: boolean; ledger: boolean; packing: boolean; bag: string; to: number; cand: string }
+type Kept = Pick<State, 'done' | 'clear' | 'owed' | 'gear' | 'bag'>; type Model = ReturnType<typeof model>;
 export const RULES = { levels: 5, bags: [0, 0, 1, 1, 1], gifts: [0, 1, 2, 3, 5, 6], items: ['swab', 'light'], gears: ['motor', 'hold', 'spring', 'foam', 'fork', 'wide'], offers: [['motor', 'hold', 'foam'], ['spring', 'wide', 'motor', 'hold', 'foam']] };
 export const model = (R = RULES) => {
-  const offers = s => { const left = R.gears.filter(g => !s.gear.includes(g)), now = (R.offers[s.gear.length] ?? []).filter(g => left.includes(g)).slice(0, 3); return now.length ? now : left; };
-  const all = Array.from({ length: R.levels }, (_, i) => i + 1), latest = s => all.find(n => !s.clear.includes(n)) ?? R.levels, opened = (s, n) => n <= s.done + 1;
-  const reset = (s, level) => ({ ...s, level, end: false, ledger: false, packing: !!R.bags[level - 1], to: 0, cand: '' });
-  const visit = (s, level) => s.owed ? { ...s, to: level, cand: '' } : reset(s, level);
-  const load = (done, clear, owed, gear) => { const s = reset({ done, clear, owed, gear, bag: '' }, latest({ clear })); return s.owed ? visit(s, s.level) : s; }; // ページを開いたところ
-  const order = g => R.gears.filter(q => g.includes(q));
-  const next = s => {
-    const out = [['開き直す', load(s.done, s.clear, s.owed, s.gear)]], go = (did, to) => out.push([did, to]);
+  const offers = (s: State) => { const left = R.gears.filter(g => !s.gear.includes(g)), now = (R.offers[s.gear.length] ?? []).filter(g => left.includes(g)).slice(0, 3); return now.length ? now : left; };
+  const all = Array.from({ length: R.levels }, (_, i) => i + 1), latest = (s: Pick<State, 'clear'>) => all.find(n => !s.clear.includes(n)) ?? R.levels, opened = (s: State, n: number) => n <= s.done + 1;
+  const reset = (s: Kept, level: number): State => ({ ...s, level, end: false, ledger: false, packing: !!R.bags[level - 1], to: 0, cand: '' });
+  const visit = (s: State, level: number): State => s.owed ? { ...s, to: level, cand: '' } : reset(s, level);
+  const load = (done: number, clear: number[], owed: number, gear: string[]) => { const s = reset({ done, clear, owed, gear, bag: '' }, latest({ clear })); return s.owed ? visit(s, s.level) : s; }; // ページを開いたところ
+  const order = (g: string[]) => R.gears.filter(q => g.includes(q));
+  const next = (s: State) => {
+    const out: Next<State>[] = [['開き直す', load(s.done, s.clear, s.owed, s.gear)]], go = (did: string, to: State) => out.push([did, to]);
     if (s.to) { // 強化を選ぶ画面。ほかのボタンは効かない
       for (const g of offers(s)) go('up' + g, { ...s, cand: g }); go('again', s);
       if (offers(s).includes(s.cand)) go('take', visit({ ...s, owed: s.owed - 1, gear: order([...s.gear, s.cand]), to: 0, cand: '' }, s.to)); return out;
@@ -23,8 +26,8 @@ export const model = (R = RULES) => {
   return { next, load, offers, opened, latest };
 };
 // 初めての人と、並べ直す前から遊んでいた人（前のレベル1を取り終えた人と、そうでない人）
-export const starts = M => [M.load(0, [], 0, []), M.load(3, [1], 1, []), M.load(3, [], 0, [])];
-export const checks = (M, R = RULES) => ({
+export const starts = (M: Model) => [M.load(0, [], 0, []), M.load(3, [1], 1, []), M.load(3, [], 0, [])];
+export const checks = (M: Model, R = RULES): Rules<State> => ({
   next: M.next, starts: starts(M), goal: s => s.clear.length === R.levels && !s.owed,
   rules: {
     '取り終えたレベルは、開いている': s => s.clear.every(n => n <= s.done), '開いていないレベルにはいない': s => s.level <= s.done + 1 && s.level <= R.levels,

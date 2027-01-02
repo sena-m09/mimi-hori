@@ -14,7 +14,7 @@
 
 ```sh
 # 先に ../../test で npm install しておく。種の始まり、回数、遊び方（all で全部）。-s を付けると画面を shots/ に書き出す
-cd test && node play.mjs 1 3 all
+cd test && node play.ts 1 3 all
 ```
 
 出力の「終わり」が false なら、200秒のうちに取り終えていない。「でたらめ」は、つまむこと自体が少ないので、時間内に終わらないことがある。

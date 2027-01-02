@@ -75,5 +75,5 @@ type Spot = { x: number; y: number; s: number; r: number };
 interface Turn { i: Big | Sheet; dir: number; t: number; d: number; from: Spot; to?: { x: number; y: number; r: number }; wait?: number; gone?: boolean }
 
 // 確認用のスクリプト（test/）が、中を見るために置く入り口
-declare var __earTest: ((game: object) => void) | undefined;
+declare var __earTest: ((game: Game) => void) | undefined;
 declare var webkitAudioContext: typeof AudioContext | undefined;

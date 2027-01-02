@@ -1,4 +1,4 @@
-// src/*.ts から型だけを消して、ページが読み込む game.js と plugs.js を作る。node build.mjs
+// src/*.ts から型だけを消して、ページが読み込む game.js と plugs.js を作る。node build.ts
 // --check を付けると、書き出さずに、いまの game.js と plugs.js が src/ と合っているかだけを見る
 import blank from 'ts-blank-space'; import fs from 'node:fs';
 const check = process.argv.includes('--check'); let bad = 0;

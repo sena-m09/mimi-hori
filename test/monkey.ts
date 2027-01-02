@@ -1,5 +1,5 @@
-// でたらめに触って、エラーや壊れた値、切り替わりの途中で止まることがないかを見る。node monkey.mjs 乱数の種 秒数 レベル [chain|giant 大物をぜんぶ、引き出すものに差し替える]
-import { boot } from './run.mjs'; let sd = +(process.argv[2] ?? 1) * 7331; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647, secs = +(process.argv[3] ?? 600); let ends = 0, taps = 0, turns = 0;
+// でたらめに触って、エラーや壊れた値、切り替わりの途中で止まることがないかを見る。node monkey.ts 乱数の種 秒数 レベル [chain|giant 大物をぜんぶ、引き出すものに差し替える]
+import { boot } from './run.ts'; let sd = +(process.argv[2] ?? 1) * 7331; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647, secs = +(process.argv[3] ?? 600); let ends = 0, taps = 0, turns = 0;
 const b = boot({ dpr: 1, seed: +(process.argv[2] ?? 1) }), G = b.G, level = +(process.argv[4] ?? 1); if (level > 1) G.reset(undefined, level); let x = 200, y = 300, down = false, tx = 200, ty = 300, mode = G.mode, stuck = 0, far = 0;
 const kind = process.argv[5], fill = () => { if (kind) G.reset(G.PLUGS.map((q, i) => ({ ...(kind === 'chain' ? G.makeChain(R() * 1e6 | 0, i) : G.makeGiant(R() * 1e6 | 0, i & 1)), z: q.z, a: q.a })), level); }, skip = () => { fill(); const k = R() * G.PLUGS.length | 0, from = (G.above.items.find(q => q.kind === 'big' && q.plug === k)?.z ?? R() * 1700) - 330; for (const i of G.above.items) if (i.kind === 'big' ? i.plug < k : i.z < from) i.where = 'gone'; }; skip(); // ときどき、奥から始める
 for (let i = 0; i < secs * 60; i++) {

@@ -3,16 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
-    "check": "tsc && node build.mjs --check",
-    "lint": "eslint .",
+    "build": "node build.ts",
+    "check": "tsc -p src && tsc && node build.ts --check",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config .",
     "test": "npm run test:unit && npm run test:play",
-    "test:unit": "node --test \"test/unit/*.test.mjs\"",
-    "test:play": "node test/all.mjs",
-    "verify": "node --test \"verify/*.test.mjs\""
+    "test:unit": "node --test \"test/unit/*.test.ts\"",
+    "test:play": "node test/all.ts",
+    "verify": "node --test \"verify/*.test.ts\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "ts-blank-space": "^0.10.1",
