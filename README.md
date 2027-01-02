@@ -83,21 +83,25 @@
 - `src/game.ts`: ゲーム本体。先頭に手触りの数字（断面は `SIDE`、上からは `ABOVE`、壁の正面は `SHEET`、筒むきは `WRAP`）、レベルの中身（`LEVELS`。大物の場所と作り方、薄いもの、小さいもの、液の量）、耳の色と形（`LOOKS`）、強化（`GEARS`、`OFFERS`）、もちもの（`ITEMS`）、確かめた大物の種（`KNOTS`、`HOOKS`、`TANGLES`、`RINGS`）。点は `points`、ボーナスは `BONUS`、`PAR`、`tally`
 - `src/plugs.ts`: 大物の形を、種（数）から作る `makePlug(種, 何番目)`。同じ種なら同じ形。出す型は `USE` の並びで足し引きする。形ごとに大きさ `area` と長さ `len` を持ち、`sizeOf(節の並び)` で割れたかけらの大きさも測れる（取れたものは `tray` の `area` と `mm` に入る）
 - `src/types.d.ts`: 上の2つで使う型
+- `src/testing.d.ts`: 確認用のスクリプトから見える、ゲームの中の型。`game.ts` が `__earTest` に渡すものを変えたら、ここも直す。合っていないと `npm run check` が止まる
 - `game.js`、`plugs.js`: `src/` から型を消して書き出したもの。ページが読み込む。手で直さない
 - `test/`: ブラウザなしで指の動きを流す確認用スクリプト。画面の画像は `test/shots/` に出ます
+- `tsconfig.json`、`src/tsconfig.json`: 型の設定。ブラウザで動く `src/` と、Node で動くほかのスクリプトで分けてある
 
 断面（`side`）、上から（`above`）、壁の正面（`film`）、筒むき（`tube`）は、別々の座標と動きを持ちます。断面のうち、つながったもの（`chain`）、かみ合ったもの（`twin`）、特大のもの（`giant`）は、節とばねの動きとは別に作ってあります。大物の進み具合は `side.state` で上からの絵に映します。切り替わりは `enter`、`leave`、`drawTurn` にあります。次に止まる所は、`above` の `ahead` と `behind` が決めます。
 
-- `verify/`: 形式検証。`explore.mjs` が状態を全部たどり、`progress.mjs`（レベルと強化）、`play.mjs`（液と残り）、`reach.mjs`（残ったものへの道）を調べる
+- `verify/`: 形式検証。`explore.ts` が状態を全部たどり、`progress.ts`（レベルと強化）、`play.ts`（液と残り）、`reach.ts`（残ったものへの道）を調べる
 - `docs/`: レベル1から5の設計（`levels.md`）、描く手間を省く仕組み（`drawing.md`）、いまの状態と次にやること（`status.md`）
 - `trials/`: 本体に入れる前の小さな試し。薄い耳垢をめくる `peel/` と、曲がり角の塊を抜く `corner/`、筒むきの `tsutsu/`
 
 ## 直す
 
+Node は 22.18 以上を使います。スクリプトの `.ts` を、書き出さずにそのまま流すためです。
+
 `src/` を直したら、書き出してから確かめます。`game.js` と `plugs.js` も一緒にコミットします。
 
 ```sh
-npm install
+npm install && npm install --prefix test   # 型を見るのに、test/ の依存も要る
 npm run build   # src/*.ts から型を消して、game.js と plugs.js を書き出す
 npm run check   # 型の間違いと、書き出し忘れを見る
 npm run lint    # まちがいになりやすい書き方を見る
@@ -119,27 +123,27 @@ PR を出すと、GitHub でも同じものが流れます。何を証明して�
 cd test
 npm install
 mkdir -p shots
-node play.mjs all        # いくつかの遊び方で最後まで流す
-node play.mjs gentle -s  # 1つの遊び方を流し、途中の画面を shots/ に書き出す
-node many.mjs 1 60       # いろいろな指で流し、詰まらないかと、進むと取るの間違いを見る（乱数の種、回数）
-node play.mjs all -2     # レベル2を流す
-node many.mjs 1 60 2     # レベル2を、いろいろな指で流す。3 から 6 なら、そのレベル
-node chain.mjs 1 1 3      # つながったものを、遊び方ごとに引き出す（短い0か長い1、種、個数）
-node giant.mjs 1 3        # ゾウの耳の小さめと特大を、遊び方ごとに抜く（種、個数）
-node wind.mjs 1 2         # 曲がりくねった耳を、遊び方ごとに引き出す（種、個数）
-node loose.mjs 4          # こぶをゆるめても、上限があり、まるごとのままで、ゆるめただけでは抜けないことを見る
-node worn.mjs 5 3         # 知恵の輪を考えずに動かしつづけ、1つにかかる秒数を見る（種、個数）
-node bonus.mjs hands 1 4  # 丁寧、早い、雑の指で、ボーナスを足した点を比べる（レベル、種の数）
-node bonus.mjs cuts       # 1つ割って急いでも、割らないほうが高いことを見る
-node flow.mjs            # 形が変わらなかったころの大物で、抜くまでの時間の流れを測る（手応えの確認）。main を付けると、断面だけだった版と同じ塊で測る
-node plugs.mjs 1 40 careful | node sum.mjs   # 種を変えて大物を抜き、詰まり、秒数、割れ、壁へのめり込みを見る（最初の種、個数、careful / quick / rough / pull / wet）
-node dist.mjs 1500       # 作られる形の偏りと、大きさの幅を見る
-node sheet.mjs shots/sheet.png 1:0,2:1,3:2   # 見本を並べた画像を作る（種:何番目）
-node monkey.mjs 7 150    # でたらめに触ってエラーが出ないかを見る（乱数の種、秒数）
+node play.ts all        # いくつかの遊び方で最後まで流す
+node play.ts gentle -s  # 1つの遊び方を流し、途中の画面を shots/ に書き出す
+node many.ts 1 60       # いろいろな指で流し、詰まらないかと、進むと取るの間違いを見る（乱数の種、回数）
+node play.ts all -2     # レベル2を流す
+node many.ts 1 60 2     # レベル2を、いろいろな指で流す。3 から 6 なら、そのレベル
+node chain.ts 1 1 3      # つながったものを、遊び方ごとに引き出す（短い0か長い1、種、個数）
+node giant.ts 1 3        # ゾウの耳の小さめと特大を、遊び方ごとに抜く（種、個数）
+node wind.ts 1 2         # 曲がりくねった耳を、遊び方ごとに引き出す（種、個数）
+node loose.ts 4          # こぶをゆるめても、上限があり、まるごとのままで、ゆるめただけでは抜けないことを見る
+node worn.ts 5 3         # 知恵の輪を考えずに動かしつづけ、1つにかかる秒数を見る（種、個数）
+node bonus.ts hands 1 4  # 丁寧、早い、雑の指で、ボーナスを足した点を比べる（レベル、種の数）
+node bonus.ts cuts       # 1つ割って急いでも、割らないほうが高いことを見る
+node flow.ts            # 形が変わらなかったころの大物で、抜くまでの時間の流れを測る（手応えの確認）。main を付けると、断面だけだった版と同じ塊で測る
+node plugs.ts 1 40 careful | node sum.ts   # 種を変えて大物を抜き、詰まり、秒数、割れ、壁へのめり込みを見る（最初の種、個数、careful / quick / rough / pull / wet）
+node dist.ts 1500       # 作られる形の偏りと、大きさの幅を見る
+node sheet.ts shots/sheet.png 1:0,2:1,3:2   # 見本を並べた画像を作る（種:何番目）
+node monkey.ts 7 150    # でたらめに触ってエラーが出ないかを見る（乱数の種、秒数）
 ```
 
-強化とレベルの開き方は `gear.mjs` で見ます。どのスクリプトも、`GEAR=foam,fork` のように書くと、強化したことにして流せます。
+強化とレベルの開き方は `gear.ts` で見ます。どのスクリプトも、`GEAR=foam,fork` のように書くと、強化したことにして流せます。
 
-ファイル名の番号は、並べ直す前のレベルです。乾きとねばりは `level2.mjs`、曲がり角は `level3.mjs`（解き方の一覧は `level3-plans.json`）、薄い膜は `level4.mjs`、両方を合わせた大物は `level5.mjs`、知恵の輪は `level8.mjs` で見ます。中に解き方が書いてあるので、遊ぶ前に読まないでください。使い方はファイルの先頭にあります。
+ファイル名の番号は、並べ直す前のレベルです。乾きとねばりは `level2.ts`、曲がり角は `level3.ts`（解き方の一覧は `level3-plans.json`）、薄い膜は `level4.ts`、両方を合わせた大物は `level5.ts`、知恵の輪は `level8.ts` で見ます。中に解き方が書いてあるので、遊ぶ前に読まないでください。使い方はファイルの先頭にあります。
 
-`plugs.mjs`、`many.mjs`、`monkey.mjs`、`level2.mjs`、`level3.mjs` は、種を変えて同時に流せます。
+`plugs.ts`、`many.ts`、`monkey.ts`、`level2.ts`、`level3.ts` は、種を変えて同時に流せます。

@@ -1,0 +1,6 @@
+// plugs.ts の出力をまとめる。cat 出力 | node sum.ts
+import fs from 'node:fs'; import type { Row as Trial } from './plugs.ts'; type Row = Trial & { hand: string; err?: string };
+ const rows = fs.readFileSync(0, 'utf8').trim().split('\n').map((l): Row => JSON.parse(l)), q = (a: number[], f: number) => a.sort((x, y) => x - y)[Math.min(a.length - 1, f * a.length | 0)];
+const show = (name: string, a: Row[]) => { const t = a.map(r => r.秒); console.log(String(name).padEnd(22), `${a.length}個`, `終わらない ${a.filter(r => r.err || !r.終).length}`, `秒 中央${q([...t], .5)} 9割${q([...t], .9)} 最長${q([...t], 1)}`, `丸ごと ${Math.round(a.filter(r => !r.割れ).length / a.length * 100)}%`, `踏ん張り ${q(a.map(r => r.踏ん張り), .5)}`, `めりこみ最大 ${Math.max(...a.map(r => r.めり))}`, `上/幅 ${Math.min(...a.map(r => r.上 / r.幅)).toFixed(2)}〜${Math.max(...a.map(r => r.上 / r.幅)).toFixed(2)}`); };
+for (const r of rows) if (r.err || !r.終) console.log('!', JSON.stringify(r)); const by = (f: (r: Row) => string, n: string) => { const m: Record<string, Row[]> = {}; for (const r of rows.filter(r => !r.err)) (m[f(r)] ??= []).push(r); for (const k of Object.keys(m).sort()) show(n + k, m[k]); };
+by(r => r.hand, ''); by(r => `${r.hand} 大きさ${r.size}`, ''); by(r => `${r.hand} ${r.turn + 1}つ目${r.goo ? ' ねばる' : ''}`, ''); if (process.argv[2]) by(r => r.kind!, '');

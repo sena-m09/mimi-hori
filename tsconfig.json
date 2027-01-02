@@ -1,12 +1,15 @@
 {
   "compilerOptions": {
     "target": "ES2024",
+    "module": "NodeNext",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": [],
-    "moduleDetection": "legacy",
+    "types": ["node"],
+    "paths": { "@napi-rs/canvas": ["./test/node_modules/@napi-rs/canvas/index.d.ts"] },
     "strict": true,
     "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["*.ts", "test", "verify", "trials/*/test", "src/*.d.ts"]
 }

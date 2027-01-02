@@ -46,17 +46,17 @@
 ゲーム本体は README の「確認」にあり、`npm test` と `npm run verify` でまとめて流せる（[checks.md](checks.md)）。PR ごとに GitHub でも流れる。試しは次のとおり。
 
 ```sh
-(cd trials/peel/test && npm install --no-package-lock && node play.mjs all 1)   # 遊び方ごとの破れた回数と点（乱数の種）
-(cd trials/peel/test && node many.mjs 1 21)      # いろいろな指で流し、詰まらないかを見る（種、回数）
-(cd trials/peel/test && node play.mjs 丁寧 1 1 -s)  # 画面を test/shots/ に書き出す
-(cd trials/corner/test && npm install --no-package-lock && node corner.mjs naive)  # 考えない引き方では、丸ごと抜けないことを見る
-(cd trials/corner/test && node many4.mjs 3)      # でたらめな手順で、詰まらないかを見る
-(cd trials/corner/test && node layouts.mjs 0 1 4)  # こぶの並びを変えて流す（番号、全体数、何個まで）
+(cd trials/peel/test && npm install --no-package-lock && node play.ts all 1)   # 遊び方ごとの破れた回数と点（乱数の種）
+(cd trials/peel/test && node many.ts 1 21)      # いろいろな指で流し、詰まらないかを見る（種、回数）
+(cd trials/peel/test && node play.ts 丁寧 1 1 -s)  # 画面を test/shots/ に書き出す
+(cd trials/corner/test && npm install --no-package-lock && node corner.ts naive)  # 考えない引き方では、丸ごと抜けないことを見る
+(cd trials/corner/test && node many4.ts 3)      # でたらめな手順で、詰まらないかを見る
+(cd trials/corner/test && node layouts.ts 0 1 4)  # こぶの並びを変えて流す（番号、全体数、何個まで）
 ```
 
 - 詰まっても終了コードは 0 のまま。出力の「詰まり」を読む。
 - 数の多い確認は、番号や種を変えて同時に流せる。
-- `grid3.mjs`、`layouts.json`、`layouts.py`、`corner.mjs` にはレベル3の解き方が、`grid.mjs`、`puzzle.mjs` と、本体の `test/level2.mjs` にはレベル2の解き方が、`test/level3.mjs` と `test/level3-plans.json` にはレベル3の、`test/level4.mjs` と `test/level5.mjs` にはレベル4と5の解き方が出てくる。作者が遊ぶ前に、解き方を伝えない。
+- `grid3.ts`、`layouts.json`、`layouts.py`、`corner.ts` にはレベル3の解き方が、`grid.ts`、`puzzle.ts` と、本体の `test/level2.ts` にはレベル2の解き方が、`test/level3.ts` と `test/level3-plans.json` にはレベル3の、`test/level4.ts` と `test/level5.ts` にはレベル4と5の解き方が出てくる。作者が遊ぶ前に、解き方を伝えない。
 
 **まだ確かめていないこと:** スマホの実機での手触り、音、滑らかさ。自動の確認は、ほとんどブラウザなしで流している。
 
@@ -65,4 +65,4 @@
 1. **共有のボタンの使いごこちを聞く:** 総合をすぐ出す画面と共有（#20）は公開済み。
 2. **まだ決めていないこと:** もちものを増やすか。
 
-`SIDE`、`plugs.ts` の作り方、レベルごとの `tune` を変えたら、確かめた種の一覧（`KNOTS`、`HOOKS`、`TANGLES`、`RINGS`）を、`test/level2.mjs`、`level3.mjs`、`level5.mjs`、`level8.mjs` で流し直す。どのレベルでも、解き方が複数あること、考えない手順では丸ごと抜けないこと、でたらめでも詰まらないことを、自動で確かめる。
+`SIDE`、`plugs.ts` の作り方、レベルごとの `tune` を変えたら、確かめた種の一覧（`KNOTS`、`HOOKS`、`TANGLES`、`RINGS`）を、`test/level2.ts`、`level3.ts`、`level5.ts`、`level8.ts` で流し直す。どのレベルでも、解き方が複数あること、考えない手順では丸ごと抜けないこと、でたらめでも詰まらないことを、自動で確かめる。
